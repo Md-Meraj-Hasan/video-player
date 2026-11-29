@@ -598,7 +598,9 @@ async function previewYouTubePlaylist(value) {
     $("#playlistModal").hidden = false;
     status.textContent = "Playlist loaded. Choose maximum quality and start.";
   } catch (error) {
-    status.textContent = error?.message || "Could not load playlist.";
+    activePlaylist = null;
+    $("#playlistModal").hidden = true;
+    status.textContent = error?.message || "Could not load playlist. Please try again.";
   } finally {
     formatLookupInProgress = false;
     button.disabled = false;
