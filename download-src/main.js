@@ -280,55 +280,63 @@ function extractYouTubePlaylistId(value) {
 async function readYouTubePlaylist(playlistUrl) {
   const playlistId = extractYouTubePlaylistId(playlistUrl);
   if (!playlistId) throw new Error("Playlist ID was not found in this link.");
+
   let lastError = null;
-  for (const clientType of ["WEB", "ANDROID"]) {
-    try {
-      const youtube = await getYouTubeClient(clientType);
-      const playlist = await youtube.getPlaylist(playlistId);
-      const videos = [];
-      const seen = new Set();
-      const addItems = items => {
-        for (const item of items || []) {
-          // YouTube has started returning LockupView nodes for playlist videos.
-          // Older nodes expose video_id/id; LockupView exposes content_id.
-          const id = item.video_id || item.content_id || item.id ||
-            item.endpoint?.payload?.videoId ||
-            item.navigation_endpoint?.payload?.videoId ||
-            item.navigationEndpoint?.payload?.videoId;
-          if (!id || seen.has(id) || item.is_unavailable || item.is_private) continue;
+  // YouTube playlist endpoints can fail transiently (rate limits, connection
+  // resets, or incomplete responses). Retry both client profiles with a
+  // short backoff; build a fresh client on every attempt.
+  for (let round = 0; round < 3; round++) {
+    for (const clientType of ["WEB", "ANDROID"]) {
+      try {
+        const youtube = await getYouTubeClient(clientType);
+        const playlist = await youtube.getPlaylist(playlistId);
+        const videos = [];
+        const seen = new Set();
+        const addItems = items => {
+          for (const item of items || []) {
+            const id = item.video_id || item.content_id || item.id ||
+              item.endpoint?.payload?.videoId ||
+              item.navigation_endpoint?.payload?.videoId ||
+              item.navigationEndpoint?.payload?.videoId;
+            if (!id || seen.has(id) || item.is_unavailable || item.is_private) continue;
 
-          const rawTitle = item.title || item.metadata?.title ||
-            item.metadata?.metadata?.title || item.headline;
-          let title = rawTitle?.text || rawTitle?.simple_text || rawTitle;
-          if (title && typeof title === "object" && typeof title.toString === "function") {
-            title = title.toString();
+            const rawTitle = item.title || item.metadata?.title ||
+              item.metadata?.metadata?.title || item.headline;
+            let title = rawTitle?.text || rawTitle?.simple_text || rawTitle;
+            if (title && typeof title === "object" && typeof title.toString === "function") {
+              title = title.toString();
+            }
+            if (typeof title !== "string" || !title.trim()) title = "YouTube video";
+
+            seen.add(id);
+            videos.push({ videoId: id, title: title.trim() });
           }
-          if (typeof title !== "string" || !title.trim()) title = "YouTube video";
-
-          seen.add(id);
-          videos.push({ videoId: id, title: title.trim() });
+        };
+        addItems(playlist.videos?.items || playlist.videos);
+        let pages = 0;
+        while (playlist.has_continuation && pages < 50 && videos.length < 500) {
+          try {
+            const next = await playlist.getContinuation();
+            addItems(Array.isArray(next) ? next : (next?.videos?.items || next?.videos || next?.items || []));
+            pages += 1;
+            if (!next || (!Array.isArray(next) && !next.videos && !next.items)) break;
+          } catch (continuationError) {
+            if (!videos.length) throw continuationError;
+            break;
+          }
         }
-      };
-      addItems(playlist.videos?.items || playlist.videos);
-      let pages = 0;
-      while (playlist.has_continuation && pages < 50 && videos.length < 500) {
-        try {
-          const next = await playlist.getContinuation();
-          addItems(Array.isArray(next) ? next : (next?.videos?.items || next?.videos || next?.items || []));
-          pages += 1;
-          if (!next || (!Array.isArray(next) && !next.videos && !next.items)) break;
-        } catch (continuationError) {
-          if (!videos.length) throw continuationError;
-          break;
-        }
+        if (!videos.length) throw new Error("No accessible videos were found in this playlist.");
+        return { playlistId, title: playlist.info?.title?.text || playlist.info?.title || "YouTube playlist", videos };
+      } catch (error) {
+        lastError = error;
       }
-      if (!videos.length) throw new Error("No accessible videos were found in this playlist.");
-      return { playlistId, title: playlist.info?.title?.text || playlist.info?.title || "YouTube playlist", videos };
-    } catch (error) { lastError = error; }
+    }
+    if (round < 2) {
+      await new Promise(resolve => window.setTimeout(resolve, 700 * (round + 1)));
+    }
   }
-  throw new Error("Could not read playlist: " + (lastError?.message || "YouTube request failed"));
+  throw new Error("Could not read playlist after 3 attempts: " + (lastError?.message || "YouTube request failed"));
 }
-
 async function readYouTubeDetails(videoUrl) {
   const videoId = extractYouTubeVideoId(videoUrl);
   if (!videoId) throw new Error("Unsupported YouTube video link.");
