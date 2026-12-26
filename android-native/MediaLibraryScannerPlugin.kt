@@ -68,8 +68,8 @@ class MediaLibraryScannerPlugin : Plugin() {
             MediaStore.Audio.Media.ALBUM
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) projection.add(MediaStore.MediaColumns.RELATIVE_PATH)
-        val sort = if (type == "video") "${MediaStore.Video.Media.DISPLAY_NAME} COLLATE NOCASE ASC"
-                   else "${MediaStore.Audio.Media.DISPLAY_NAME} COLLATE NOCASE ASC"
+        // Avoid sorting the entire MediaStore result by display name on each scan.
+        // Provider order is sufficient for the library; the UI can sort folder labels.
         try {
             // Keep Android's private/app-managed media trees out of the ordinary music library.
             val selection: String?
@@ -84,7 +84,7 @@ class MediaLibraryScannerPlugin : Plugin() {
                 selection = null
                 selectionArgs = null
             }
-            resolver.query(collection, projection.toTypedArray(), selection, selectionArgs, sort)?.use { cursor ->
+            resolver.query(collection, projection.toTypedArray(), selection, selectionArgs, null)?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                 val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
