@@ -89,7 +89,7 @@ try {
     }
   }).catch(() => {});
 } catch (_) {}
-const audio=$('#audio');const NativePlayer=registerPlugin('MerajMediaPlayer');NativePlayer.addListener('trackChanged',ev=>{const idx=tracks.findIndex(t=>String(t.id||t.uri)===String(ev.mediaId));if(idx>=0){current=idx;nativePlayback=true;nativeEndedHandled=false;nativeIsPlaying=true;syncNow();}});let tracks=[],current=-1,lastPlayedAudioId=(()=>{try{return localStorage.getItem('merajLastPlayedAudioId')||''}catch(_){return ''}})(),favs=new Set(),shuffleMode=0,repeatMode=0,folderMode=false,nativeMode=false,nativePlayback=false,nativeIsPlaying=false,nativePosition=0,nativeDuration=0,nativeEndedHandled=false,historyPages=['home'],playbackSpeed=1,equalizerPreset='normal';const colors=['','c2','c3','c4'];
+const audio=$('#audio');const NativePlayer=registerPlugin('MerajMediaPlayer');NativePlayer.addListener('trackChanged',ev=>{const idx=tracks.findIndex(t=>String(t.id||t.uri)===String(ev.mediaId));if(idx>=0){current=idx;nativePlayback=true;nativeEndedHandled=false;nativeIsPlaying=true;syncNow();}});let tracks=[],current=-1,lastPlayedAudioId=(()=>{try{return localStorage.getItem('merajLastPlayedAudioId')||''}catch(_){return ''}})(),favs=new Set(),shuffleMode=0,repeatMode=0,folderMode=false,nativeMode=false,nativePlayback=false,nativeIsPlaying=false,nativePosition=0,nativeDuration=0,nativeEndedHandled=false,nativeQueueSignature='',historyPages=['home'],playbackSpeed=1,equalizerPreset='normal';const colors=['','c2','c3','c4'];
 // Premium themes cycle on every palette-icon tap; shared with video iframe.
 const themeNames=['default','green','red','silver','graphite','blue','ocean','sunset','gold','ice'];
 function applyTheme(theme,save=true){if(!themeNames.includes(theme))theme='default';document.documentElement.dataset.theme=theme;const meta=document.querySelector('meta[name="theme-color"]');const metaColors={default:'#10101c',green:'#071b17',red:'#200d13',silver:'#20242b',graphite:'#101318',blue:'#08172b',ocean:'#071c28',sunset:'#27121d',gold:'#211a0b',ice:'#10232b'};if(meta)meta.content=metaColors[theme]||metaColors.default;if(save){try{localStorage.setItem('merajMusicTheme',theme)}catch(e){}}if(themeToggle){themeToggle.dataset.theme=theme;themeToggle.style.color='var(--accent2)';themeToggle.setAttribute('aria-label','Color theme: '+theme+'; tap to change');themeToggle.title='Theme: '+theme+' · tap to change'}}
@@ -126,8 +126,14 @@ function renderAll(){let all=tracks.map((_,i)=>i);renderHomeFolders();renderHome
    const nativeTracks=tracks.filter(x=>x.native&&x.uri);
    const startIndex=nativeTracks.findIndex(x=>String(x.id||x.uri)===String(t.id||t.uri));
    try{
-     // Single bridge round-trip: set queue and start the selected track natively.
-     await NativePlayer.setQueue({items:nativeTracks.map(x=>({id:String(x.id||x.uri),uri:x.uri,title:x.name,artist:x.artist})),startIndex:Math.max(0,startIndex),repeatOne:repeatMode===2});
+     // Reuse the prepared Media3 queue; manual track changes only seek to its index.
+     const queueSignature=nativeTracks.map(x=>String(x.id||x.uri)).join('|');
+     if(nativeQueueSignature===queueSignature){
+       await NativePlayer.playAt({index:Math.max(0,startIndex)});
+     }else{
+       await NativePlayer.setQueue({items:nativeTracks.map(x=>({id:String(x.id||x.uri),uri:x.uri,title:x.name,artist:x.artist})),startIndex:Math.max(0,startIndex),repeatOne:repeatMode===2});
+       nativeQueueSignature=queueSignature;
+     }
      nativeIsPlaying=true;await pollNativeState();
    }catch(e){nativeIsPlaying=false;syncNow();toast('Could not play this audio file on this device.');console.error(e)}
    return;
