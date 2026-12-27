@@ -615,3 +615,24 @@ function init() {
 }
 
 document.addEventListener('DOMContentLoaded', init, { once: true });
+
+
+/* Refresh iframe viewport measurements after Android resumes or rotates the app. */
+(() => {
+  const root = document.documentElement;
+  let frame = 0;
+  const syncVideoViewport = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      const height = Math.max(1, window.innerHeight || root.clientHeight || 1);
+      root.style.setProperty('--video-viewport-height', height + 'px');
+    });
+  };
+  ['resize', 'orientationchange', 'pageshow'].forEach(name =>
+    window.addEventListener(name, syncVideoViewport, { passive: true })
+  );
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncVideoViewport();
+  });
+  syncVideoViewport();
+})();
