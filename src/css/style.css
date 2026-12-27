@@ -314,3 +314,13 @@ body{padding:var(--system-top) 0 var(--system-bottom)}
  .top{padding-left:10px!important;padding-right:10px!important}
  #pages{padding-left:12px!important;padding-right:12px!important}
 }
+
+
+/* Stable Android WebView viewport: refresh the measured height after app resume,
+   orientation changes and page restoration instead of relying on a stale first layout. */
+:root{--app-viewport-height:100dvh;--system-top:env(safe-area-inset-top,0px);--system-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;min-height:0}
+body{min-height:0;padding-top:var(--system-top);padding-bottom:var(--system-bottom)}
+.app{height:calc(var(--app-viewport-height) - var(--system-top) - var(--system-bottom))!important;min-height:0!important;max-height:calc(var(--app-viewport-height) - var(--system-top) - var(--system-bottom))!important}
+body.video-mode .app{height:calc(var(--app-viewport-height) - var(--system-top) - var(--system-bottom))!important;min-height:0!important;max-height:calc(var(--app-viewport-height) - var(--system-top) - var(--system-bottom))!important}
+body.video-mode main,body.video-mode #pages,body.video-mode #videoPlayer.page.active{min-height:0!important;max-height:none!important;overflow:hidden!important}
