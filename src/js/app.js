@@ -297,3 +297,25 @@ async function scanAndroidLibrary(){
 $('#scan').onclick=async()=>{if(nativeMode){await scanAndroidLibrary();return;}$('#folderPicker').click()};
 (async()=>{if(Capacitor.isNativePlatform()){await scanAndroidLibrary()}
 renderAll();})();
+
+
+/* Re-measure the WebView viewport whenever Android restores or resizes the app.
+   This prevents the first-frame layout from retaining a stale height after resume. */
+(() => {
+  const root = document.documentElement;
+  let frame = 0;
+  const syncViewportHeight = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      const height = Math.max(1, window.innerHeight || root.clientHeight || 1);
+      root.style.setProperty('--app-viewport-height', height + 'px');
+    });
+  };
+  ['resize', 'orientationchange', 'pageshow'].forEach(eventName =>
+    window.addEventListener(eventName, syncViewportHeight, { passive: true })
+  );
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncViewportHeight();
+  });
+  syncViewportHeight();
+})();
