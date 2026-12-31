@@ -200,10 +200,10 @@ async function requestGemini(query) {
   let payload;
   let lastError;
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    ({ response, payload } = await request(true));
-    if (response.ok) break;
-    // Grounding can be the overloaded component; retry once without it before backing off.
-    if (response.status === 429 || response.status === 503) {
+    // Use Google Search grounding on the first attempt only; if overloaded, retry
+    // the lighter non-grounded request with bounded backoff.
+    ({ response, payload } = await request(attempt === 0));
+    if (!response.ok && attempt === 0 && (response.status === 429 || response.status === 503)) {
       usedGoogleSearch = false;
       ({ response, payload } = await request(false));
     }
