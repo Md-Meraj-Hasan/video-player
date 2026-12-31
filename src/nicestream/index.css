@@ -1,0 +1,150 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --naf-bg: #f8fafc;
+  --naf-surface: #ffffff;
+  --naf-surface-muted: #f1f5f9;
+  --naf-surface-elevated: #ffffff;
+  --naf-sidebar: #f4f5f7;
+  --naf-border: #e2e8f0;
+  --naf-border-subtle: #edf2f7;
+  --naf-text: #0f172a;
+  --naf-text-secondary: #475569;
+  --naf-text-muted: #64748b;
+  --naf-accent: #0d9488;
+  --naf-accent-hover: #0f766e;
+  --naf-accent-soft: rgba(13, 148, 136, 0.1);
+  --naf-accent-text: #0f766e;
+  --naf-danger: #dc2626;
+  --naf-danger-soft: rgba(220, 38, 38, 0.08);
+  --naf-warning: #d97706;
+  --naf-warning-soft: rgba(217, 119, 6, 0.1);
+  --naf-success: #16a34a;
+  --naf-success-soft: rgba(22, 163, 74, 0.1);
+  --naf-code-bg: #0f172a;
+  --naf-code-text: #e2e8f0;
+  --naf-user-bubble: #e2e8f0;
+  --naf-user-bubble-text: #0f172a;
+  --naf-radius-sm: 8px;
+  --naf-radius-md: 12px;
+  --naf-radius-lg: 18px;
+  --naf-font-sans: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+  --naf-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.dark {
+  --naf-bg: #111318;
+  --naf-surface: #181b22;
+  --naf-surface-muted: #20242d;
+  --naf-surface-elevated: #232833;
+  --naf-sidebar: #0d0f13;
+  --naf-border: #2a2f3b;
+  --naf-border-subtle: #20242e;
+  --naf-text: #eceef2;
+  --naf-text-secondary: #b4bac6;
+  --naf-text-muted: #848d9e;
+  --naf-accent: #14b8a6;
+  --naf-accent-hover: #2dd4bf;
+  --naf-accent-soft: rgba(20, 184, 166, 0.14);
+  --naf-accent-text: #5eead4;
+  --naf-danger: #f87171;
+  --naf-danger-soft: rgba(248, 113, 113, 0.12);
+  --naf-warning: #fbbf24;
+  --naf-warning-soft: rgba(251, 191, 36, 0.12);
+  --naf-success: #4ade80;
+  --naf-success-soft: rgba(74, 222, 128, 0.12);
+  --naf-code-bg: #0b0d12;
+  --naf-code-text: #e2e8f0;
+  --naf-user-bubble: #252a36;
+  --naf-user-bubble-text: #f1f5f9;
+}
+
+@layer base {
+  html {
+    font-family: var(--naf-font-sans);
+    background-color: var(--naf-bg);
+    color: var(--naf-text);
+  }
+
+  body {
+    background-color: var(--naf-bg);
+    color: var(--naf-text);
+    overflow-x: hidden;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--naf-font-mono);
+  }
+
+  .pb-safe {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .pt-safe {
+    padding-top: max(0px, env(safe-area-inset-top, 0px));
+  }
+
+  .pt-safe-header {
+    padding-top: max(0.25rem, env(safe-area-inset-top, 0px));
+  }
+
+  .pb-safe-nav {
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .pl-safe {
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+
+  .pr-safe {
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.28);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.48);
+  }
+}
+
+.compact-mode {
+  --naf-density-scale: 0.92;
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+/* Nice Multimedia embedded viewport: preserve the original Nice Stream UI while constraining it to the iframe content area. */
+html, body, #root { width:100%; height:100%; min-height:0; margin:0; overflow:hidden; }
+body { overscroll-behavior:contain; }
+#root { height:100dvh; min-height:0; }
