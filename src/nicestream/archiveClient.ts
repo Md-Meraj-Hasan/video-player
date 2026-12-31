@@ -477,19 +477,20 @@ export async function searchArchiveTracksDeep(
     }
   }
 
-  // The classic Alka Yagnik recording is also catalogued under the album/singer,
-  // while the track title may exist only in the folder's MP3 filenames.
-  if (
-    startPage === 1 &&
-    hasUserQuery &&
-    normalizeSearchQuery(query) === 'tham ke baras' &&
-    out.length < 4 &&
-    !signal?.aborted
-  ) {
-    onProgress?.('Checking the Alka Yagnik / Mere Mehboob Archive catalogue...');
-    const fallbackQueries = [buildQuery('Alka Yagnik'), buildQuery('Mere Mehboob')];
+  // Some classic ghazals are indexed by singer/album rather than track title.
+  // Search those catalogue entries too, but keep matching against the user's exact song query.
+  const catalogueFallbacks: Record<string, string[]> = {
+    'tham ke baras': ['Alka Yagnik', 'Mere Mehboob'],
+    'maine munh ko kafan mein chhupa jab liya': ['Chandan Dass', 'Tamanna'],
+  };
+  const normalizedSongQuery = normalizeSearchQuery(query);
+  const catalogueQueries = catalogueFallbacks[normalizedSongQuery];
+  if (startPage === 1 && hasUserQuery && catalogueQueries && out.length < 4 && !signal?.aborted) {
+    onProgress?.('Checking singer and album catalogues for this song...');
     const fallbackPages = await Promise.allSettled(
-      fallbackQueries.map((fallbackQuery) => fetchArchiveSearchPage(fallbackQuery, 1, 20, signal))
+      catalogueQueries.map((catalogueQuery) =>
+        fetchArchiveSearchPage(buildQuery(catalogueQuery), 1, 20, signal)
+      )
     );
     const fallbackDocs: ArchiveDocMeta[] = [];
     for (const result of fallbackPages) {
