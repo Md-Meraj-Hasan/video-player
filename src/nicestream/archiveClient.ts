@@ -53,7 +53,7 @@ function buildQuery(query: string, tag?: string): string {
 
   if (!cleanQ && ['gazal', 'qawwali', 'urdu'].includes(effectiveLower)) {
     if (effectiveLower === 'gazal') {
-      parts.push('(title:(ghazal OR "mehdi hassan" OR "ghulam ali" OR "jagjit singh" OR "farida khanum" OR "iqbal bano" OR "abida parveen" OR "pankaj udhas" OR "talat aziz" OR "hariharan") OR creator:("mehdi hassan" OR "ghulam ali" OR "jagjit singh" OR "pankaj udhas" OR "talat aziz") OR subject:(ghazal))');
+      parts.push('(title:(ghazal OR "attaullah khan" OR "attaullah khan niazi" OR "chandan dass" OR "chandan das" OR "anup jalota" OR "nayyara noor" OR "nayara noor" OR "noor jehan" OR "nur jahan" OR "mehdi hassan" OR "ghulam ali" OR "jagjit singh" OR "farida khanum" OR "iqbal bano" OR "abida parveen" OR "pankaj udhas" OR "talat aziz" OR "hariharan") OR creator:("attaullah khan" OR "chandan dass" OR "chandan das" OR "anup jalota" OR "nayyara noor" OR "nayara noor" OR "noor jehan" OR "nur jahan" OR "mehdi hassan" OR "ghulam ali" OR "jagjit singh" OR "pankaj udhas" OR "talat aziz") OR subject:(ghazal))');
     } else if (effectiveLower === 'qawwali') {
       parts.push('(title:(qawwali OR "nusrat fateh ali khan" OR "sabri brothers" OR "rahat fateh ali khan" OR "aziz mian" OR "abida parveen" OR "wadali brothers" OR "hans raj hans" OR "sonu nigam") OR creator:("nusrat fateh ali khan" OR "sabri brothers" OR "wadali brothers" OR "abida parveen") OR subject:(qawwali))');
     } else {
