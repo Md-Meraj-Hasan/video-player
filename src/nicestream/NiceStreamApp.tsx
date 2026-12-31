@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { searchArchiveTracksDeep } from './archiveClient';
 import { searchAudiusTracksDeep } from './audiusClient';
-import { discoverSongMetadata, getCanonicalSongSearchQuery, SongMetadataResult } from './songMetadataClient';
+import { discoverSongMetadata, getCanonicalSongSearchQuery, type SongMetadataResult } from './songMetadataClient';
 import ArchiveFolderModal from './ArchiveFolderModal';
 import { fetchRelatedTracks } from './relatedRadio';
 import {
