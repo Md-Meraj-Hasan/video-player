@@ -197,8 +197,9 @@ export default function NiceStreamApp() {
   }, [searchInput]);
 
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = muted ? 0 : volume;
+    if (audioRef.current) audioRef.current.volume = muted ? 0 : volume;
+    if (nativePlaybackRef.current) {
+      void requestNativePlayer('setVolume', { volume: muted ? 0 : volume }).catch(() => {});
     }
   }, [volume, muted]);
 
@@ -556,13 +557,21 @@ export default function NiceStreamApp() {
             ? 'evergreen'
             : 'default');
 
-      if (currentTrack?.id === track.id && audioRef.current) {
-        if (isPlaying) {
-          audioRef.current.pause();
-          setIsPlaying(false);
-        } else {
-          void audioRef.current.play();
-          setIsPlaying(true);
+      if (currentTrack?.id === track.id) {
+        if (nativePlaybackRef.current) {
+          const action = isPlaying ? 'pause' : 'resume';
+          void requestNativePlayer(action).then(() => setIsPlaying(!isPlaying)).catch(() => {
+            nativePlaybackRef.current = false;
+            showNotice('Native player disconnected. Tap Play to reconnect.');
+          });
+        } else if (audioRef.current) {
+          if (isPlaying) {
+            audioRef.current.pause();
+            setIsPlaying(false);
+          } else {
+            void audioRef.current.play();
+            setIsPlaying(true);
+          }
         }
         return;
       }
