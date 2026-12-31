@@ -28,7 +28,7 @@ window.addEventListener("message", event => {
 function callNativeDownloader(action, payload = {}) {
   return new Promise((resolve, reject) => {
     const requestId = "nice-downloader-" + (++nativeRequestSequence);
-    const timeoutMs = action === "downloadStream" ? 30 * 60 * 1000
+    const timeoutMs = action === "downloadStream" || action === "downloadAdaptive" ? 30 * 60 * 1000
       : action === "httpRequest" ? 40000
       : action === "requestStoragePermission" ? 20000
       : action === "getStorageStatus" ? 8000
