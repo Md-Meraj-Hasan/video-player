@@ -32,6 +32,8 @@ import ArchiveFolderModal from './ArchiveFolderModal';
 import { fetchRelatedTracks } from './relatedRadio';
 import {
   registerMediaSessionHandlers,
+  requestNativePlayer,
+  subscribeNativePlayerEvents,
   syncMediaMetadata,
   syncMediaPlaybackPosition,
 } from './mediaSessionBridge';
@@ -138,6 +140,7 @@ export default function NiceStreamApp() {
 
   // Audio playback state
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const nativePlaybackRef = useRef(false);
   const preloadRef = useRef<HTMLAudioElement | null>(null);
   const blobUrlRef = useRef<string | null>(null);
   const usedFallbackRef = useRef<Set<string>>(new Set());
@@ -419,17 +422,47 @@ export default function NiceStreamApp() {
     async (list: Track[], index: number, forceUrl?: string) => {
       const audio = audioRef.current;
       const track = list[index];
-      if (!audio || !track) return;
-
-      if (blobUrlRef.current) {
-        URL.revokeObjectURL(blobUrlRef.current);
-        blobUrlRef.current = null;
-      }
+      if (!track) return;
 
       setIsBuffering(true);
       setPositionSec(0);
       setDurationSec(track.durationSeconds || 0);
       setBufferedSec(0);
+
+      // In Nice Multimedia, stream remote audio through the Android Media3 foreground service.
+      // This keeps playback alive when the WebView is backgrounded or the screen is locked.
+      if (window.parent !== window && !forceUrl) {
+        try {
+          await requestNativePlayer('setQueue', {
+            items: list.map((item) => ({
+              id: item.id,
+              uri: item.streamUrl,
+              title: cleanTrackTitle(item.title),
+              artist: item.artist || 'NiceStream',
+            })),
+            startIndex: index,
+          });
+          nativePlaybackRef.current = true;
+          setIsPlaying(true);
+          setIsBuffering(false);
+          recordPlayed(track);
+          return;
+        } catch {
+          nativePlaybackRef.current = false;
+          // Browser preview or an unavailable native service: fall back to the original HTML audio path.
+        }
+      }
+
+      if (!audio) {
+        setIsPlaying(false);
+        setIsBuffering(false);
+        return;
+      }
+
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
 
       let playUrl = forceUrl || track.streamUrl;
       if (!forceUrl && downloadIds.has(track.id)) {
@@ -617,9 +650,28 @@ export default function NiceStreamApp() {
     loadCatalog,
   ]);
 
+  useEffect(() => subscribeNativePlayerEvents((eventName, data) => {
+    if (eventName === 'playbackState') {
+      nativePlaybackRef.current = true;
+      setIsPlaying(Boolean(data.isPlaying));
+      setPositionSec(Math.max(0, Number(data.position || 0) / 1000));
+      const nativeDuration = Math.max(0, Number(data.duration || 0) / 1000);
+      if (nativeDuration > 0) setDurationSec(nativeDuration);
+      setIsBuffering(false);
+    } else if (eventName === 'trackChanged') {
+      const nextIndex = queue.findIndex((item) => item.id === String(data.mediaId || ''));
+      if (nextIndex >= 0) {
+        setCurrentIndex(nextIndex);
+        setPositionSec(0);
+        setDurationSec(queue[nextIndex].durationSeconds || 0);
+      }
+    }
+  }), [queue]);
+
   const skipPrev = useCallback(() => {
     if (queue.length === 0) return;
-    if (audioRef.current && audioRef.current.currentTime > 3) {
+    if ((nativePlaybackRef.current && positionSec > 3) || (audioRef.current && audioRef.current.currentTime > 3)) {
+      if (nativePlaybackRef.current) void requestNativePlayer('seekTo', { positionMs: 0 });
       audioRef.current.currentTime = 0;
       setPositionSec(0);
       return;
@@ -629,11 +681,21 @@ export default function NiceStreamApp() {
       setCurrentIndex(prevIdx);
       void loadAndPlayAt(queue, prevIdx);
     }
-  }, [queue, currentIndex, loadAndPlayAt]);
+  }, [queue, currentIndex, loadAndPlayAt, positionSec]);
 
   const togglePlayPause = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || !currentTrack) return;
+    if (!currentTrack) return;
+    if (nativePlaybackRef.current) {
+      const action = isPlaying ? 'pause' : 'resume';
+      void requestNativePlayer(action).then(() => setIsPlaying(!isPlaying)).catch(() => {
+        nativePlaybackRef.current = false;
+        setIsPlaying(false);
+        showNotice('Native background player disconnected. Please tap Play again.');
+      });
+      return;
+    }
+    if (!audio) return;
     if (isPlaying) {
       audio.pause();
       setIsPlaying(false);
@@ -641,18 +703,24 @@ export default function NiceStreamApp() {
       void audio.play();
       setIsPlaying(true);
     }
-  }, [currentTrack, isPlaying]);
+  }, [currentTrack, isPlaying, showNotice]);
 
   const handleSeek = useCallback((value: number) => {
     const audio = audioRef.current;
+    const dur = nativePlaybackRef.current ? durationSec : (Number.isFinite(audio?.duration) && (audio?.duration || 0) > 0 ? audio!.duration : durationSec);
+    const clamped = dur > 0 ? Math.min(Math.max(0, value), dur) : Math.max(0, value);
+    if (nativePlaybackRef.current) {
+      void requestNativePlayer('seekTo', { positionMs: Math.round(clamped * 1000) });
+      setPositionSec(clamped);
+      syncMediaPlaybackPosition(isPlaying, clamped, dur);
+      return;
+    }
     if (audio) {
-      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : durationSec;
-      const clamped = dur > 0 ? Math.min(Math.max(0, value), dur) : Math.max(0, value);
       audio.currentTime = clamped;
       setPositionSec(clamped);
       syncMediaPlaybackPosition(!audio.paused, clamped, dur);
     }
-  }, [durationSec]);
+  }, [durationSec, isPlaying]);
 
   const handleStreamError = useCallback(() => {
     const active = currentTrack;
