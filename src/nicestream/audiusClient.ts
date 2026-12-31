@@ -231,7 +231,7 @@ export async function searchAudiusTracksDeep(
   }   else if (lowerEffective === "lucky ali") {
     queryBatch = ["Lucky Ali", "lucky ali songs"];
   }
-  if (!normalizedQ && !cleanTag) {
+  else if (!normalizedQ && !cleanTag) {
     queryBatch = [
       'evergreen bollywood',
       'kishore kumar',
