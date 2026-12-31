@@ -358,6 +358,7 @@ async function readYouTubeDetails(videoUrl) {
   let lastError = null;
   let bestInfo = null;
   const formatsByKey = new Map();
+  const adaptiveByHeight = new Map();
   const clientDiagnostics = [];
   let totalDecipherFailures = 0;
 
@@ -382,36 +383,63 @@ async function readYouTubeDetails(videoUrl) {
       }
       if (clientError || !info || !youtube) throw clientError || new Error("No video information returned");
       const rawFormats = info.streaming_data?.formats || [];
-      // Keep direct URLs on the fast path. Only decipher formats that genuinely
-      // require signature resolution, and resolve those independently in parallel.
+      const adaptiveRaw = info.streaming_data?.adaptive_formats || [];
       const candidates = rawFormats.filter(format => {
         const mimeType = String(format.mime_type || "").toLowerCase();
         return format.has_video && format.has_audio && mimeType.includes("video/mp4");
       });
+      const resolveUrl = async format => {
+        const streamUrl = format.url || await format.decipher(youtube.session.player);
+        return streamUrl && streamUrl.startsWith("https://") ? streamUrl : null;
+      };
       const resolved = await Promise.all(candidates.map(async format => {
         try {
-          const streamUrl = format.url || await format.decipher(youtube.session.player);
-          if (!streamUrl || !streamUrl.startsWith("https://")) return null;
+          const streamUrl = await resolveUrl(format);
+          if (!streamUrl) return null;
           return {
-            url: streamUrl,
-            height: Number(format.height) || 0,
-            ext: "mp4",
-            filesize: Number(format.content_length) || 0,
-            hasVideo: true,
-            hasAudio: true,
+            url: streamUrl, height: Number(format.height) || 0, ext: "mp4",
+            filesize: Number(format.content_length) || 0, hasVideo: true, hasAudio: true,
             mimeType: "video/mp4",
             quality: format.quality_label || (format.height ? format.height + "p" : "MP4"),
             sourceClient: clientType
           };
-        } catch {
-          return null;
-        }
+        } catch { return null; }
       }));
       const formats = resolved.filter(Boolean);
-      const decipherFailures = candidates.length - formats.length;
-      formats.sort((a, b) => b.height - a.height);
+      const videoCandidates = adaptiveRaw.filter(format => format.has_video && !format.has_audio &&
+        String(format.mime_type || "").toLowerCase().startsWith("video/mp4"));
+      const audioCandidates = adaptiveRaw.filter(format => format.has_audio && !format.has_video &&
+        String(format.mime_type || "").toLowerCase().startsWith("audio/mp4"));
+      const [adaptiveVideos, adaptiveAudios] = await Promise.all([
+        Promise.all(videoCandidates.map(async format => {
+          try {
+            const url = await resolveUrl(format);
+            return url ? { url, height: Number(format.height) || 0, mimeType: "video/mp4",
+              filesize: Number(format.content_length) || 0, quality: format.quality_label || (format.height ? format.height + "p" : "Video"),
+              sourceClient: clientType } : null;
+          } catch { return null; }
+        })),
+        Promise.all(audioCandidates.map(async format => {
+          try {
+            const url = await resolveUrl(format);
+            return url ? { url, bitrate: Number(format.bitrate) || 0, mimeType: "audio/mp4",
+              filesize: Number(format.content_length) || 0, sourceClient: clientType } : null;
+          } catch { return null; }
+        }))
+      ]);
+      const usableAdaptiveVideos = adaptiveVideos.filter(Boolean).sort((a,b) => b.height-a.height);
+      const usableAdaptiveAudios = adaptiveAudios.filter(Boolean).sort((a,b) => b.bitrate-a.bitrate);
+      const adaptiveFormats = usableAdaptiveVideos.length && usableAdaptiveAudios.length
+        ? usableAdaptiveVideos.map(video => ({ ...video, audioUrl: usableAdaptiveAudios[0].url,
+            audioFilesize: usableAdaptiveAudios[0].filesize, hasVideo: true, hasAudio: true,
+            mode: "adaptive", ext: "mp4", audioBitrate: usableAdaptiveAudios[0].bitrate }))
+        : [];
+      const decipherFailures = candidates.length + videoCandidates.length + audioCandidates.length -
+        formats.length - usableAdaptiveVideos.length - usableAdaptiveAudios.length;
       totalDecipherFailures += decipherFailures;
-      clientDiagnostics.push({ client: clientType, raw: rawFormats.length, progressiveMp4: candidates.length, usable: formats.length, decipherFailures });
+      clientDiagnostics.push({ client: clientType, raw: rawFormats.length + adaptiveRaw.length,
+        progressiveMp4: candidates.length, adaptiveVideo: videoCandidates.length, adaptiveAudio: audioCandidates.length,
+        usable: formats.length, usableAdaptive: adaptiveFormats.length, decipherFailures });
 
       if (!bestInfo) bestInfo = { info, clientType };
       // Do not stop at the first low-quality client. Merge formats across
@@ -421,7 +449,12 @@ async function readYouTubeDetails(videoUrl) {
         const existing = formatsByKey.get(key);
         if (!existing || (item.filesize || 0) > (existing.filesize || 0)) formatsByKey.set(key, item);
       }
-      if (formats.some(item => item.height >= 1080)) break;
+      for (const item of adaptiveFormats) {
+        const key = String(item.height || 0);
+        const existing = adaptiveByHeight.get(key);
+        if (!existing || (item.filesize || 0) > (existing.filesize || 0)) adaptiveByHeight.set(key, item);
+      }
+      if (formats.some(item => item.height >= 1080) && adaptiveByHeight.size) break;
     } catch (error) {
       lastError = error;
       clientDiagnostics.push({ client: clientType, error: String(error?.message || error).slice(0, 220) });
@@ -435,7 +468,8 @@ async function readYouTubeDetails(videoUrl) {
   }
 
   const bestFormats = Array.from(formatsByKey.values()).sort((a, b) => b.height - a.height);
-  if (!bestFormats.length) {
+  const bestAdaptiveFormats = Array.from(adaptiveByHeight.values()).sort((a,b) => b.height-a.height);
+  if (!bestFormats.length && !bestAdaptiveFormats.length) {
     const summary = clientDiagnostics.map(item => item.client + " " + (item.raw ?? 0) + " formats/" + (item.usable ?? 0) + " usable MP4").join("; ");
     throw new Error("YouTube details loaded, but no downloadable combined MP4 was provided. " + (summary || "The video may require sign-in, age verification, or separate audio/video streams."));
   }
@@ -451,7 +485,7 @@ async function readYouTubeDetails(videoUrl) {
     decipherFailures: totalDecipherFailures,
     clientDiagnostics,
     sourceClient: bestInfo.clientType,
-    downloadable: bestFormats.length > 0
+    downloadable: bestFormats.length > 0 || bestAdaptiveFormats.length > 0
   };
 }
 
