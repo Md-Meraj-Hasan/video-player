@@ -15,6 +15,8 @@ const WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 20;
 const requestWindows = new Map();
 const metadataCache = new Map();
+let openAIQuotaBlockedUntil = 0;
+const OPENAI_QUOTA_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_BODY_BYTES = 4_000;
 
@@ -158,6 +160,10 @@ async function requestOpenAI(query) {
   if (!response.ok) {
     const message = payload?.error?.message || `OpenAI request failed (HTTP ${response.status})`;
     const error = new Error(message);
+    error.providerCode = String(payload?.error?.code || payload?.error?.type || '').toLowerCase();
+    if (error.providerCode.includes('insufficient_quota') || /no credits remaining|insufficient quota|billing hard limit/i.test(message)) {
+      error.noCredits = true;
+    }
     error.status = response.status === 429 ? 429 : 502;
     throw error;
   }
@@ -190,16 +196,24 @@ async function requestGemini(query) {
     return { response, payload };
   };
   let usedGoogleSearch = true;
-  let { response, payload } = await request(true);
-  if (response.status === 429) {
-    usedGoogleSearch = false;
-    ({ response, payload } = await request(false));
+  let response;
+  let payload;
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    ({ response, payload } = await request(true));
+    if (response.ok) break;
+    // Grounding can be the overloaded component; retry once without it before backing off.
+    if (response.status === 429 || response.status === 503) {
+      usedGoogleSearch = false;
+      ({ response, payload } = await request(false));
+    }
+    if (response.ok) break;
+    lastError = new Error(payload?.error?.message || `Gemini request failed (HTTP ${response.status})`);
+    lastError.status = response.status === 429 ? 429 : 502;
+    if (response.status !== 429 && response.status !== 503) throw lastError;
+    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
   }
-  if (!response.ok) {
-    const error = new Error(payload?.error?.message || `Gemini request failed (HTTP ${response.status})`);
-    error.status = response.status === 429 ? 429 : 502;
-    throw error;
-  }
+  if (!response.ok) throw lastError || new Error('Gemini is temporarily unavailable');
   const metadata = parseMetadata(extractText(payload), query);
   const grounding = payload?.candidates?.[0]?.groundingMetadata || {};
   const sources = (grounding.groundingChunks || [])
@@ -229,11 +243,12 @@ async function discoverSongMetadata(query) {
 
   let result;
   let openAIError;
-  if (OPENAI_API_KEY) {
+  if (OPENAI_API_KEY && Date.now() >= openAIQuotaBlockedUntil) {
     try {
       result = await requestOpenAI(query);
     } catch (error) {
       openAIError = error;
+      if (error?.noCredits) openAIQuotaBlockedUntil = Date.now() + OPENAI_QUOTA_COOLDOWN_MS;
       console.error('[NiceStream metadata] OpenAI failed; trying Gemini fallback:', error?.message || error);
     }
   }
@@ -242,7 +257,8 @@ async function discoverSongMetadata(query) {
       result = await requestGemini(query);
     } catch (geminiError) {
       if (openAIError) {
-        const combined = new Error('OpenAI: ' + String(openAIError.message || 'failed').slice(0, 110) + '; Gemini fallback: ' + String(geminiError.message || 'failed').slice(0, 110));
+        const openAIMessage = openAIError.noCredits ? 'OpenAI credits exhausted (temporarily skipped)' : String(openAIError.message || 'failed').slice(0, 110);
+        const combined = new Error('OpenAI: ' + openAIMessage + '; Gemini fallback: ' + String(geminiError.message || 'failed').slice(0, 110));
         combined.status = Number(openAIError.status) === 429 && Number(geminiError.status) === 429 ? 429 : 502;
         throw combined;
       }
