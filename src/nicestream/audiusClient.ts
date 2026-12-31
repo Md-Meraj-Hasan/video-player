@@ -230,6 +230,9 @@ export async function searchAudiusTracksDeep(
     queryBatch = ["Shaan", "shaan songs"];
   }   else if (lowerEffective === "lucky ali") {
     queryBatch = ["Lucky Ali", "lucky ali songs"];
+  } else if (lowerEffective === 'maine munh ko kafan mein chhupa jab liya') {
+    // This track is catalogued on the Tamanna album by Chandan Dass.
+    queryBatch = ['Maine Munh Ko Kafan Mein Chhupa Jab Liya', 'Chandan Dass', 'Tamanna'];
   } else if (lowerEffective === 'tham ke baras') {
     // Audius may index this classic recording under its singer or album title.
     // The original query remains the filter, so unrelated Alka Yagnik tracks are rejected.
