@@ -58,21 +58,24 @@ function buildQuery(query: string, tag?: string): string {
     return parts.join(' AND ');
   }
 
-  // Broad metadata search with spelling variants (e.g. das/dass, ataullah/attaullah, anup/anoop)
-  // so individual songs inside albums and alternate spellings are found.
+  // Search every useful Internet Archive metadata field. The old multi-word
+  // expression was unfielded, so IA often matched album/movie records but missed
+  // records whose indexed title/creator/subject contained the actual song name.
   if (cleanQ) {
-    const words = cleanQ.split(/\s+/).filter((w) => w.length >= 2);
-    if (words.length > 1) {
-      const wordGroups = words.map((w) => {
-        const variants = expandQueryVariants(w);
-        return variants.length > 1 ? `(${variants.map((v) => `"${v}"`).join(' OR ')})` : `"${w}"`;
-      });
-      parts.push(`("${cleanQ}" OR (${wordGroups.join(' AND ')}))`);
-    } else {
-      const variants = expandQueryVariants(cleanQ);
-      const varExpr = variants.map((v) => `"${v}"`).join(' OR ');
-      parts.push(`(title:(${varExpr}) OR creator:(${varExpr}) OR (${varExpr}))`);
-    }
+    const words = cleanQ.split(/\\s+/).filter((w) => w.length >= 2);
+    const phrase = `"${cleanQ}"`;
+    const variantsFor = (word: string) => {
+      const variants = expandQueryVariants(word);
+      return variants.length > 1
+        ? `(${variants.map((v) => `"${v}"`).join(' OR ')})`
+        : `"${word}"`;
+    };
+    const wordGroups = words.map(variantsFor);
+    const allWords = wordGroups.length > 1 ? `(${wordGroups.join(' AND ')})` : (wordGroups[0] || phrase);
+    const phraseOrWords = `(${phrase} OR ${allWords})`;
+    parts.push(
+      `(title:${phraseOrWords} OR creator:${phraseOrWords} OR subject:${phraseOrWords} OR description:${phraseOrWords})`
+    );
     return parts.join(' AND ');
   }
 
