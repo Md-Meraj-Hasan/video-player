@@ -2,6 +2,9 @@ package __PACKAGE__
 
 import android.Manifest
 import android.content.ContentValues
+import android.app.Activity
+import android.database.Cursor
+import android.provider.OpenableColumns
 import android.net.Uri
 import android.content.Intent
 import android.provider.Settings
@@ -16,6 +19,8 @@ import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
+import com.getcapacitor.ActivityResult
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.PermissionState
 import com.getcapacitor.annotation.CapacitorPlugin
@@ -303,6 +308,82 @@ class YouTubeDownloadPlugin : Plugin() {
             } finally {
                 // Preserve fully consumed sockets for HttpURLConnection keep-alive reuse.
                 if (!responseCompleted) connection?.disconnect()
+            }
+        }
+    }
+
+    /**
+     * Imports a video file the user has already saved or has permission to use.
+     * Android's document picker grants access to the selected file; the app copies
+     * it into the public Download/NiceDownloader folder.
+     */
+    @PluginMethod
+    fun importVideoFile(call: PluginCall) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(call, intent, "handleVideoImportResult")
+    }
+
+    @ActivityCallback
+    private fun handleVideoImportResult(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        if (result.resultCode != Activity.RESULT_OK) {
+            call.reject("Video import cancelled.")
+            return
+        }
+        val source = result.data?.data
+        if (source == null) {
+            call.reject("No video file was selected.")
+            return
+        }
+        thread(name = "NiceDownloader-import") {
+            var destination: Uri? = null
+            try {
+                val resolver = getContext().contentResolver
+                val mime = resolver.getType(source)?.takeIf { it.startsWith("video/") }
+                    ?: throw IllegalArgumentException("The selected file is not a supported video.")
+                var displayName = "Imported video.mp4"
+                resolver.query(source, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (index >= 0) displayName = cursor.getString(index) ?: displayName
+                    }
+                }
+                val safeName = displayName.replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_").trim()
+                    .take(140).ifBlank { "Imported video" }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/NiceDownloader")
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                    destination = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Could not create Downloads entry.")
+                    resolver.openInputStream(source)?.use { input ->
+                        resolver.openOutputStream(destination!!, "w")?.use { output ->
+                            input.copyTo(output, 256 * 1024)
+                        } ?: throw IllegalStateException("Could not open destination file.")
+                    } ?: throw IllegalStateException("Could not read the selected video.")
+                    resolver.update(destination!!, ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }, null, null)
+                } else {
+                    val folder = java.io.File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "NiceDownloader")
+                    if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("Could not create Downloads folder.")
+                    val target = java.io.File(folder, safeName)
+                    resolver.openInputStream(source)?.use { input ->
+                        java.io.FileOutputStream(target).use { output -> input.copyTo(output, 256 * 1024) }
+                    } ?: throw IllegalStateException("Could not read the selected video.")
+                }
+                call.resolve(JSObject().put("success", true).put("fileName", safeName)
+                    .put("folder", "Download/NiceDownloader").put("mimeType", mime))
+            } catch (error: Exception) {
+                destination?.let { runCatching { getContext().contentResolver.delete(it, null, null) } }
+                call.reject("Could not import video: " + (error.message ?: "file copy failed"))
             }
         }
     }
