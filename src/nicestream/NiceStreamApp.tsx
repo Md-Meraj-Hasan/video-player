@@ -769,13 +769,22 @@ export default function NiceStreamApp() {
   mediaHandlersRef.current = {
     play: () => {
       const audio = audioRef.current;
-      if (!audio || !currentTrack) return;
+      if (!currentTrack) return;
+      if (nativePlaybackRef.current) {
+        void requestNativePlayer('resume').then(() => setIsPlaying(true)).catch(() => {});
+        return;
+      }
+      if (!audio) return;
       void audio.play();
       setIsPlaying(true);
       syncMediaPlaybackPosition(true, audio.currentTime || 0, audio.duration || durationSec || 0);
     },
     pause: () => {
       const audio = audioRef.current;
+      if (nativePlaybackRef.current) {
+        void requestNativePlayer('pause').then(() => setIsPlaying(false)).catch(() => {});
+        return;
+      }
       if (!audio) return;
       audio.pause();
       setIsPlaying(false);
@@ -785,13 +794,20 @@ export default function NiceStreamApp() {
     next: () => skipNext(),
     seekTo: (sec: number) => handleSeek(sec),
     seekBy: (delta: number) => {
+      if (nativePlaybackRef.current) {
+        handleSeek(positionSec + delta);
+        return;
+      }
       const audio = audioRef.current;
       if (!audio) return;
       handleSeek((audio.currentTime || 0) + delta);
     },
     stop: () => {
       const audio = audioRef.current;
-      if (audio) {
+      if (nativePlaybackRef.current) {
+        void requestNativePlayer('pause').catch(() => {});
+        void requestNativePlayer('seekTo', { positionMs: 0 }).catch(() => {});
+      } else if (audio) {
         audio.pause();
         audio.currentTime = 0;
       }
