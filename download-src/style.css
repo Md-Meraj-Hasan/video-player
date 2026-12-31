@@ -306,3 +306,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .download-list-empty small{font-size:9px;line-height:1.4;color:#8e86a5}
 .download-list-error{border-color:#8a4654;color:#ffb5bd}
 @media(max-height:650px){.downloaded-files-list{max-height:25vh}.downloaded-file-row{min-height:51px;padding:7px 9px}}
+
+/* Import an already-saved, authorized video into the downloader library. */
+#importVideoBtn{width:100%;min-height:44px;margin-top:9px;padding:10px 12px;border:1px solid rgba(169,130,226,.48);border-radius:13px;background:rgba(43,34,72,.72);color:#e4d7ff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:9px}
+#importVideoBtn:disabled{opacity:.55;cursor:wait}
+#importVideoBtn:active{transform:scale(.99)}
