@@ -49,6 +49,7 @@ function callNativeDownloader(action, payload = {}) {
 const YtDlp = {
   httpRequest: payload => callNativeDownloader("httpRequest", payload),
   downloadStream: payload => callNativeDownloader("downloadStream", payload),
+  downloadAdaptive: payload => callNativeDownloader("downloadAdaptive", payload),
   getStorageStatus: payload => callNativeDownloader("getStorageStatus", payload),
   requestStoragePermission: payload => callNativeDownloader("requestStoragePermission", payload),
   openAppSettings: payload => callNativeDownloader("openAppSettings", payload),
@@ -959,7 +960,9 @@ async function startSelectedDownload() {
       });
     }
     if (!activeFormat?.url) throw new Error("Please select a supported YouTube format first.");
-    const result = await YtDlp.downloadStream({streamUrl:activeFormat.url,title:activeVideoTitle,extension:activeFormat.ext,mimeType:activeFormat.mimeType});
+    const result = activeFormat.mode === "adaptive"
+      ? await YtDlp.downloadAdaptive({videoUrl:activeFormat.url,audioUrl:activeFormat.audioUrl,title:activeVideoTitle})
+      : await YtDlp.downloadStream({streamUrl:activeFormat.url,title:activeVideoTitle,extension:activeFormat.ext,mimeType:activeFormat.mimeType});
     progressBar.style.width = "100%";
     progressValue.textContent = "100%";
     progressLabel.textContent = "Completed";
@@ -1018,19 +1021,25 @@ function showFormatChoices(info) {
     list.append(label);
     radio.addEventListener("change", () => { activeFormat = item; selectedFormat = radio.value; });
   });
-  activeFormat = videos[0] || null;
-  selectedFormat = videos.length ? "video:0" : "";
-  const adaptiveCount = Array.isArray(info.adaptiveFormats) ? info.adaptiveFormats.length : 0;
-  if (!videos.length || adaptiveCount) {
-    const notice = document.createElement("div");
-    notice.className = "format-unavailable";
-    notice.textContent = adaptiveCount
-      ? adaptiveCount + " separate video/audio MP4 quality option(s) detected. Adaptive stream merging is the remaining download step; only combined MP4 formats are currently selectable."
-      : "Only combined MP4 streams (video + audio in one file) are currently selectable. Separate video/audio streams need merging support.";
-    list.append(notice);
-  }
-  $("#formatStart").disabled = videos.length === 0;
-  $("#formatStart").textContent = videos.length ? "Download MP4 video" : "No MP4 stream available";
+  const adaptive = (Array.isArray(info.adaptiveFormats) ? info.adaptiveFormats : [])
+    .filter(f => f.url && f.audioUrl && f.mimeType === "video/mp4")
+    .sort((a, b) => b.height - a.height);
+  adaptive.forEach((item, index) => {
+    const label = document.createElement("label");
+    label.className = "format-choice";
+    const radio = document.createElement("input");
+    radio.type = "radio"; radio.name = "mediaFormat"; radio.value = "adaptive:" + index;
+    radio.checked = videos.length === 0 && index === 0;
+    const detail = document.createElement("span");
+    detail.innerHTML = "<b>" + (item.quality || (item.height + "p")) + "</b><small>MP4 · separate video + audio · merged on device</small>";
+    label.append(radio, detail);
+    list.append(label);
+    radio.addEventListener("change", () => { activeFormat = item; selectedFormat = radio.value; });
+  });
+  activeFormat = videos[0] || adaptive[0] || null;
+  selectedFormat = videos.length ? "video:0" : (adaptive.length ? "adaptive:0" : "");
+  $("#formatStart").disabled = videos.length + adaptive.length === 0;
+  $("#formatStart").textContent = videos.length + adaptive.length ? "Download MP4 video" : "No MP4 stream available";
   $("#formatModal").hidden = false;
 }
 const shell = document.querySelector(".app-shell");
