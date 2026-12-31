@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { searchArchiveTracksDeep } from './archiveClient';
 import { searchAudiusTracksDeep } from './audiusClient';
-import { discoverSongMetadata, getCanonicalSongSearchQuery } from './songMetadataClient';
+import { discoverSongMetadata, getCanonicalSongSearchQuery, SongMetadataResult } from './songMetadataClient';
 import ArchiveFolderModal from './ArchiveFolderModal';
 import { fetchRelatedTracks } from './relatedRadio';
 import {
@@ -117,6 +117,7 @@ export default function NiceStreamApp() {
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [metadataSearchQuery, setMetadataSearchQuery] = useState('');
+  const [metadataResult, setMetadataResult] = useState<SongMetadataResult | null>(null);
   const [phonePreview, setPhonePreview] = useState(false);
 
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -217,12 +218,14 @@ export default function NiceStreamApp() {
   useEffect(() => {
     metadataAbortRef.current?.abort();
     setMetadataSearchQuery('');
+    setMetadataResult(null);
     if (debouncedQuery.length < 3) return;
 
     const controller = new AbortController();
     metadataAbortRef.current = controller;
     void discoverSongMetadata(debouncedQuery, controller.signal).then((result) => {
       if (controller.signal.aborted || !result) return;
+      setMetadataResult(result);
       const canonicalQuery = getCanonicalSongSearchQuery(result);
       if (canonicalQuery && canonicalQuery.toLowerCase() !== debouncedQuery.toLowerCase()) {
         setMetadataSearchQuery(canonicalQuery);
@@ -1194,6 +1197,30 @@ export default function NiceStreamApp() {
                 })}
                 </div>
               </div>
+              {metadataResult?.searchEntryPoint && (
+                <iframe
+                  title="Google Search suggestions"
+                  srcDoc={metadataResult.searchEntryPoint}
+                  sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+                  className="w-full min-h-[56px] border-0 bg-transparent"
+                />
+              )}
+              {metadataResult?.sources?.length ? (
+                <div className="px-3 pb-2 text-[11px] text-slate-500">
+                  <span className="mr-2">Verified song details:</span>
+                  {metadataResult.sources.map((source) => (
+                    <a
+                      key={source.url}
+                      href={source.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mr-2 underline underline-offset-2 hover:text-[#ff4d5a]"
+                    >
+                      {source.title}
+                    </a>
+                  ))}
+                </div>
+              ) : null}
             </>
           )}
 
