@@ -1,0 +1,348 @@
+import { filterAndRankInWorker, getSearchThreadCount } from './searchWorkerPool';
+import {
+  cleanTrackTitle,
+  normalizeSearchQuery,
+  Track,
+} from './types';
+
+const DEFAULT_AUDIUS_BASE = 'https://api.audius.co';
+const APP_NAME = 'NiceStream';
+
+let cachedHost: string | null = null;
+
+async function fetchWithTimeout(
+  url: string,
+  timeoutMs = 9000,
+  externalSignal?: AbortSignal
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      window.clearTimeout(timer);
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    externalSignal.addEventListener('abort', onAbort, { once: true });
+  }
+  try {
+    return await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+  } finally {
+    window.clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener('abort', onAbort);
+  }
+}
+
+async function resolveAudiusHost(signal?: AbortSignal): Promise<string> {
+  if (cachedHost) return cachedHost;
+  try {
+    const res = await fetchWithTimeout(DEFAULT_AUDIUS_BASE, 5500, signal);
+    if (res.ok) {
+      const json = (await res.json()) as { data?: unknown };
+      if (Array.isArray(json.data)) {
+        const host = json.data
+          .map((item) => String(item || '').trim())
+          .find((h) => h.startsWith('https://'));
+        if (host) {
+          cachedHost = host.replace(/\/+$/, '');
+          return cachedHost;
+        }
+      }
+    }
+  } catch {
+    // Fall back to default public gateway.
+  }
+  return DEFAULT_AUDIUS_BASE;
+}
+
+function parseAudiusTracks(payload: unknown, apiBase: string): Track[] {
+  if (!payload || typeof payload !== 'object') return [];
+  const data = (payload as { data?: unknown }).data;
+  if (!Array.isArray(data)) return [];
+  const base = apiBase.replace(/\/+$/, '');
+  const tracks: Track[] = [];
+
+  for (const raw of data) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const id = String(item.id || '').trim();
+    const rawTitle = String(item.title || '').trim();
+    if (!id || !rawTitle) continue;
+    if (item.is_streamable === false) continue;
+
+    const title = cleanTrackTitle(rawTitle);
+    const user = (item.user && typeof item.user === 'object'
+      ? item.user
+      : {}) as Record<string, unknown>;
+    const artist = String(user.name || user.handle || 'Independent Artist').trim();
+
+    const artwork = (item.artwork && typeof item.artwork === 'object'
+      ? item.artwork
+      : {}) as Record<string, unknown>;
+    const artworkUrl = String(
+      artwork['480x480'] || artwork['150x150'] || artwork['1000x1000'] || ''
+    ).trim();
+
+    const tags: string[] = [];
+    if (typeof item.genre === 'string' && item.genre.trim()) tags.push(item.genre.trim());
+    if (typeof item.mood === 'string' && item.mood.trim()) tags.push(item.mood.trim());
+    if (typeof item.tags === 'string' && item.tags.trim()) {
+      for (const t of item.tags.split(',')) {
+        const clean = t.trim();
+        if (clean && !tags.includes(clean)) tags.push(clean);
+      }
+    }
+
+    const encodedId = encodeURIComponent(id);
+    const streamUrl = `${base}/v1/tracks/${encodedId}/stream?app_name=${APP_NAME}`;
+    const fallbackStreamUrl =
+      base !== DEFAULT_AUDIUS_BASE
+        ? `${DEFAULT_AUDIUS_BASE}/v1/tracks/${encodedId}/stream?app_name=${APP_NAME}`
+        : undefined;
+
+    const playCount = typeof item.play_count === 'number' ? item.play_count : 0;
+    const favoriteCount = typeof item.favorite_count === 'number' ? item.favorite_count : 0;
+
+    tracks.push({
+      id: `audius:${id}`,
+      title,
+      artist,
+      source: 'audius',
+      streamUrl,
+      fallbackStreamUrl,
+      artworkUrl: artworkUrl || undefined,
+      durationSeconds: typeof item.duration === 'number' ? Math.round(item.duration) : 0,
+      quality: 'kbps320',
+      bitrateKbps: 320,
+      formatLabel: 'MP3 320k',
+      tags: tags.slice(0, 6),
+      license: typeof item.license === 'string' ? item.license : 'Audius Open MP3',
+      playCount,
+      favoriteCount,
+      isMp3: true,
+    });
+  }
+
+  return tracks;
+}
+
+async function fetchAudiusQuery(
+  base: string,
+  q: string,
+  limit: number,
+  offset = 0,
+  signal?: AbortSignal
+): Promise<{ tracks: Track[]; rawCount: number }> {
+  const url = `${base}/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=${APP_NAME}&limit=${limit}&offset=${offset}`;
+  const res = await fetchWithTimeout(url, 9500, signal);
+  if (!res.ok) {
+    if (base !== DEFAULT_AUDIUS_BASE) {
+      cachedHost = null;
+      const retry = await fetchWithTimeout(
+        `${DEFAULT_AUDIUS_BASE}/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=${APP_NAME}&limit=${limit}&offset=${offset}`,
+        9500,
+        signal
+      );
+      if (retry.ok) {
+        const json = (await retry.json()) as { data?: unknown[] };
+        const rawCount = Array.isArray(json.data) ? json.data.length : 0;
+        return { tracks: parseAudiusTracks(json, DEFAULT_AUDIUS_BASE), rawCount };
+      }
+    }
+    throw new Error(`Audius HTTP ${res.status}`);
+  }
+  const json = (await res.json()) as { data?: unknown[] };
+  const rawCount = Array.isArray(json.data) ? json.data.length : 0;
+  return { tracks: parseAudiusTracks(json, base), rawCount };
+}
+
+export interface AudiusSearchResult {
+  tracks: Track[];
+  nextOffset: number;
+  hasMore: boolean;
+  pagesScanned: number;
+}
+
+export interface AudiusSearchOptions {
+  startOffset?: number;
+  maxAutoPages?: number;
+  targetMinMatches?: number;
+  limit?: number;
+  signal?: AbortSignal;
+  onProgress?: (msg: string) => void;
+  onPartialTracks?: (tracks: Track[]) => void;
+}
+
+export async function searchAudiusTracksDeep(
+  query: string,
+  tag?: string,
+  options: AudiusSearchOptions = {}
+): Promise<AudiusSearchResult> {
+  const signal = options.signal;
+  const onProgress = options.onProgress;
+  const onPartialTracks = options.onPartialTracks;
+  const startOffset = Math.max(0, options.startOffset ?? 0);
+  const limit = Math.min(Math.max(options.limit ?? 25, 1), 40);
+
+  const base = await resolveAudiusHost(signal);
+  const normalizedQ = normalizeSearchQuery(query);
+  const cleanTag =
+    tag && tag !== 'All' && tag !== 'Archive' && tag !== '320k' ? tag.trim() : '';
+
+  const effectiveFilter = normalizedQ || cleanTag;
+  const lowerEffective = effectiveFilter.toLowerCase();
+
+  let queryBatch: string[];
+  if (!normalizedQ && !cleanTag) {
+    queryBatch = [
+      'evergreen bollywood',
+      'kishore kumar',
+      'lata mangeshkar',
+      'mohammed rafi',
+      'mehdi hassan',
+      'ghulam ali',
+    ];
+  } else if (lowerEffective === 'evergreen' || lowerEffective === 'evergreen bollywood') {
+    queryBatch = ['evergreen bollywood', 'kishore kumar', 'lata mangeshkar', 'mohammed rafi', 'kumar sanu', 'old hindi'];
+  } else if (lowerEffective === 'pakistani ghazal' || lowerEffective === 'urdu ghazal') {
+    queryBatch = ['mehdi hassan', 'ghulam ali', 'farida khanum', 'urdu ghazal'];
+  } else if (lowerEffective === 'ghazal') {
+    queryBatch = ['urdu ghazal', 'jagjit singh', 'mehdi hassan', 'ghulam ali'];
+  } else if (normalizedQ) {
+    queryBatch = [normalizedQ];
+  } else {
+    queryBatch = [cleanTag];
+  }
+
+  const maxAutoPages = options.maxAutoPages ?? (normalizedQ && queryBatch.length === 1 ? 4 : 1);
+  const threadCount = getSearchThreadCount();
+
+  const seen = new Set<string>();
+  const combined: Track[] = [];
+  let firstError: unknown = null;
+  let offset = startOffset;
+  let pagesScanned = 0;
+  let hasMore = true;
+
+  if (queryBatch.length > 1) {
+    const perQuery = Math.max(10, Math.ceil(limit / 2));
+    const settled = await Promise.allSettled(
+      queryBatch.map(async (q) => {
+        const res = await fetchAudiusQuery(base, q, perQuery, offset, signal);
+        const fresh = await filterAndRankInWorker(res.tracks, effectiveFilter, signal);
+        const unique: Track[] = [];
+        for (const t of fresh) {
+          if (seen.has(t.id)) continue;
+          seen.add(t.id);
+          combined.push(t);
+          unique.push(t);
+        }
+        if (unique.length > 0 && !signal?.aborted) onPartialTracks?.(unique);
+        return res;
+      })
+    );
+    pagesScanned = 1;
+    let anyFull = false;
+    for (const r of settled) {
+      if (r.status === 'fulfilled') {
+        if (r.value.rawCount >= perQuery) anyFull = true;
+      } else if (!firstError) {
+        firstError = r.reason;
+      }
+    }
+    offset += perQuery;
+    hasMore = anyFull;
+  } else {
+    // Launch offset pages in parallel so Audius deep search finishes in 1 round-trip.
+    const singleQ = queryBatch[0];
+    const offsets = Array.from({ length: maxAutoPages }, (_, i) => startOffset + i * limit);
+    if (offsets.length > 1) {
+      onProgress?.(`Scanning ${offsets.length} Audius pages in parallel (${threadCount} threads)...`);
+    }
+    const settled = await Promise.allSettled(
+      offsets.map(async (pageOffset) => {
+        const res = await fetchAudiusQuery(base, singleQ, limit, pageOffset, signal);
+        const fresh = await filterAndRankInWorker(res.tracks, effectiveFilter, signal);
+        const unique: Track[] = [];
+        for (const t of fresh) {
+          if (seen.has(t.id)) continue;
+          seen.add(t.id);
+          combined.push(t);
+          unique.push(t);
+        }
+        if (unique.length > 0 && !signal?.aborted) onPartialTracks?.(unique);
+        return res;
+      })
+    );
+    pagesScanned = offsets.length;
+    offset = startOffset + offsets.length * limit;
+    let anyFullLast = false;
+    let anyOk = false;
+    for (let i = 0; i < settled.length; i += 1) {
+      const r = settled[i];
+      if (r.status === 'fulfilled') {
+        anyOk = true;
+        if (r.value.rawCount >= limit) anyFullLast = true;
+      } else if (!firstError) {
+        firstError = r.reason;
+      }
+    }
+    hasMore = anyOk && anyFullLast;
+  }
+
+  // Fallback for multi-word Roman-Hindi titles and artist typos (e.g. "ajit jalota" -> "jalota", "chandan dass" -> "chandan das").
+  const words = normalizedQ.split(/\s+/).filter((w) => w.length >= 2);
+  if (startOffset === 0 && combined.length < 4 && words.length >= 2 && !signal?.aborted) {
+    const genericWords = new Set(['kumar', 'singh', 'khan', 'shah', 'begum', 'song', 'songs', 'music', 'hindi', 'urdu', 'ghazal']);
+    const distinctive = words
+      .filter((w) => w.length >= 4 && !genericWords.has(w))
+      .sort((a, b) => b.length - a.length)[0];
+    const fallbackQueries = [
+      words.slice(0, 2).join(' '),
+      words.join(''),
+      ...(distinctive ? [distinctive] : []),
+    ].filter((fq, idx, arr) => fq !== normalizedQ && arr.indexOf(fq) === idx);
+    await Promise.allSettled(
+      fallbackQueries.map(async (fq) => {
+        const res = await fetchAudiusQuery(base, fq, 20, 0, signal);
+        const fresh = await filterAndRankInWorker(res.tracks, effectiveFilter, signal);
+        const unique: Track[] = [];
+        for (const t of fresh) {
+          if (seen.has(t.id)) continue;
+          seen.add(t.id);
+          combined.push(t);
+          unique.push(t);
+        }
+        if (unique.length > 0 && !signal?.aborted) onPartialTracks?.(unique);
+      })
+    );
+  }
+
+  if (combined.length === 0 && firstError && !signal?.aborted) {
+    throw firstError instanceof Error ? firstError : new Error('Audius search failed');
+  }
+
+  const ranked = signal?.aborted
+    ? combined
+    : await filterAndRankInWorker(combined, effectiveFilter, signal);
+
+  return {
+    tracks: ranked,
+    nextOffset: offset,
+    hasMore,
+    pagesScanned,
+  };
+}
+
+export async function searchAudiusTracks(
+  query: string,
+  tag?: string,
+  limit = 24,
+  signal?: AbortSignal
+): Promise<Track[]> {
+  const res = await searchAudiusTracksDeep(query, tag, { limit, signal });
+  return res.tracks;
+}
