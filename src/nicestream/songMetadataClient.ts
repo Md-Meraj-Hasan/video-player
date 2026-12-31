@@ -12,6 +12,7 @@ export interface SongMetadataResult {
   queries: string[];
   sources: Array<{ title: string; url: string }>;
   searchEntryPoint?: string | null;
+  webSearchQueries: string[];
 }
 
 const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
@@ -63,6 +64,9 @@ export async function discoverSongMetadata(
           ).slice(0, 5)
         : [],
       searchEntryPoint: typeof payload.searchEntryPoint === 'string' ? payload.searchEntryPoint : null,
+      webSearchQueries: Array.isArray(payload.webSearchQueries)
+        ? payload.webSearchQueries.filter((item): item is string => typeof item === 'string').slice(0, 5)
+        : [],
     };
   } catch {
     // Metadata discovery is optional; the existing Audius/Archive search remains available.
