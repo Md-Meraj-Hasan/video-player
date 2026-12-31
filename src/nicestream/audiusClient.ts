@@ -115,9 +115,11 @@ function parseAudiusTracks(payload: unknown, apiBase: string): Track[] {
       fallbackStreamUrl,
       artworkUrl: artworkUrl || undefined,
       durationSeconds: typeof item.duration === 'number' ? Math.round(item.duration) : 0,
-      quality: 'kbps320',
-      bitrateKbps: 320,
-      formatLabel: 'MP3 320k',
+      // Audius stream endpoint does not expose a verified per-track bitrate here.
+      // Never advertise 320 kbps unless the source actually reports it.
+      quality: 'unknown',
+      bitrateKbps: 0,
+      formatLabel: 'MP3 · bitrate unverified',
       tags: tags.slice(0, 6),
       license: typeof item.license === 'string' ? item.license : 'Audius Open MP3',
       playCount,
