@@ -79,6 +79,13 @@ function buildQuery(query: string, tag?: string): string {
     return parts.join(' AND ');
   }
 
+  if (!cleanQ && effectiveLower === 'movie') {
+    parts.push(
+      '(title:(bollywood OR "hindi film" OR "indian movie" OR "indian cinema" OR soundtrack OR "film songs" OR "movie songs" OR tollywood OR kollywood OR mollywood OR sandalwood OR "tamil film" OR "telugu film" OR "malayalam film" OR "kannada film" OR "marathi film" OR "bengali film" OR "punjabi film") OR subject:(bollywood OR "indian cinema" OR soundtrack OR "film songs" OR "movie songs" OR tollywood OR kollywood OR mollywood OR sandalwood))'
+    );
+    return parts.join(' AND ');
+  }
+
   if (!cleanQ && effectiveLower === 'evergreen') {
     parts.push(
       '(title:("evergreen" OR "kishore kumar" OR "lata mangeshkar" OR "mohammed rafi" OR "mohd rafi" OR "mukesh" OR "asha bhosle" OR "kumar sanu" OR "udit narayan" OR "alka yagnik" OR "old hindi" OR "sadabahar") OR creator:("kishore kumar" OR "lata mangeshkar" OR "mohammed rafi" OR "mukesh" OR "asha bhosle" OR "kumar sanu" OR "udit narayan" OR "alka yagnik"))'
@@ -87,7 +94,27 @@ function buildQuery(query: string, tag?: string): string {
   }
 
   if (useTag && cleanTag.toLowerCase() !== 'pakistani ghazal') {
-    if (cleanTag.toLowerCase() === 'ghazal') {
+    if (cleanTag.toLowerCase() === 'gazal') {
+      parts.push(
+        '(title:(ghazal OR "mehdi hassan" OR "ghulam ali" OR "jagjit singh" OR "farida khanum") OR subject:(ghazal))'
+      );
+    } else if (cleanTag.toLowerCase() === 'hits everygreen') {
+      parts.push(
+        '(title:(evergreen OR sadabahar OR kishore OR lata OR rafi OR mukesh OR "asha bhosle" OR "kumar sanu" OR "udit narayan" OR "alka yagnik" OR "old hindi") OR subject:(evergreen OR bollywood))'
+      );
+    } else if (cleanTag.toLowerCase() === 'best90s') {
+      parts.push('(title:("90s" OR "1990s" OR "90s hindi" OR "90s bollywood") OR subject:("1990s" OR bollywood))');
+    } else if (cleanTag.toLowerCase() === 'best20s') {
+      parts.push('(title:("2000s" OR "2010s" OR "2020s" OR "2000 hindi" OR "new hindi") OR subject:(bollywood OR soundtrack))');
+    } else if (cleanTag.toLowerCase() === 'instruments') {
+      parts.push('(title:(instrumental OR instruments OR "music only" OR karaoke) OR subject:(instrumental OR instruments))');
+    } else if (cleanTag.toLowerCase() === 'popular') {
+      parts.push('(title:(popular OR hits OR hit OR chartbuster OR trending) OR subject:(popular OR hits OR bollywood))');
+    } else if (cleanTag.toLowerCase() === 'album') {
+      parts.push('(title:(album OR soundtrack OR collection OR compilation) OR subject:(album OR soundtrack OR compilation))');
+    } else if (cleanTag.toLowerCase() === 'movie') {
+      parts.push('(title:(movie OR film OR bollywood OR soundtrack) OR subject:(movie OR film OR bollywood))');
+    } else if (cleanTag.toLowerCase() === 'ghazal') {
       parts.push(
         '(title:(ghazal OR "mehdi hassan" OR "ghulam ali" OR "jagjit singh" OR "farida khanum") OR subject:(ghazal))'
       );
