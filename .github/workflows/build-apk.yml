@@ -101,6 +101,8 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Build web assets
+        env:
+          VITE_NICESTREAM_METADATA_API_URL: ${{ secrets.VITE_NICESTREAM_METADATA_API_URL }}
         run: npm run build
 
       - name: Verify built HTML and local assets
