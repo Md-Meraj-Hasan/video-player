@@ -116,12 +116,18 @@ async function youtubeNativeFetch(input, init = {}) {
 
 async function getYouTubeClient(clientType) {
   if (!youtubeClients.has(clientType)) {
-    youtubeClients.set(clientType, Innertube.create({
+    // Do not permanently cache a rejected session: YouTube can transiently
+    // reject a client profile, and the next attempt must be able to recreate it.
+    const pending = Innertube.create({
       client_type: clientType,
       retrieve_player: true,
       enable_session_cache: true,
       fetch: youtubeNativeFetch
-    }));
+    }).catch(error => {
+      if (youtubeClients.get(clientType) === pending) youtubeClients.delete(clientType);
+      throw error;
+    });
+    youtubeClients.set(clientType, pending);
   }
   return youtubeClients.get(clientType);
 }
@@ -348,7 +354,7 @@ async function readYouTubeDetails(videoUrl) {
   // Use the Android profile first. Once a client returns progressive MP4
   // formats, show the result immediately instead of waiting for slower
   // fallback profiles (iOS and WEB) on every normal link.
-  const clientAttempts = ["ANDROID", "WEB", "iOS"]; // fallback only when earlier profile has no usable MP4
+  const clientAttempts = ["ANDROID", "ANDROID_VR", "MWEB", "TV", "TV_EMBEDDED", "WEB_EMBEDDED", "WEB", "iOS"]; // broaden fallback profiles when YouTube blocks or changes one client
   let lastError = null;
   let bestInfo = null;
   const formatsByKey = new Map();
