@@ -265,7 +265,7 @@ let activeFormat = null;
 function extractYouTubeVideoId(value) {
   const url = validWebUrl(value);
   if (!url) return "";
-  const host = url.hostname.toLowerCase().replace(/^www\\./, "");
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
   if (host === "youtu.be") return url.pathname.split("/").filter(Boolean)[0] || "";
   if (url.pathname === "/watch") return url.searchParams.get("v") || "";
   const parts = url.pathname.split("/").filter(Boolean);
