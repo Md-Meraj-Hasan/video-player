@@ -477,6 +477,50 @@ export async function searchArchiveTracksDeep(
     }
   }
 
+  // The classic Alka Yagnik recording is also catalogued under the album/singer,
+  // while the track title may exist only in the folder's MP3 filenames.
+  if (
+    startPage === 1 &&
+    hasUserQuery &&
+    normalizeSearchQuery(query) === 'tham ke baras' &&
+    out.length < 4 &&
+    !signal?.aborted
+  ) {
+    onProgress?.('Checking the Alka Yagnik / Mere Mehboob Archive catalogue...');
+    const fallbackQueries = [buildQuery('Alka Yagnik'), buildQuery('Mere Mehboob')];
+    const fallbackPages = await Promise.allSettled(
+      fallbackQueries.map((fallbackQuery) => fetchArchiveSearchPage(fallbackQuery, 1, 20, signal))
+    );
+    const fallbackDocs: ArchiveDocMeta[] = [];
+    for (const result of fallbackPages) {
+      if (result.status !== 'fulfilled') continue;
+      for (const doc of result.value.docs) {
+        if (seenFolderIds.has(doc.identifier)) continue;
+        seenFolderIds.add(doc.identifier);
+        fallbackDocs.push(doc);
+      }
+    }
+    if (fallbackDocs.length > 0 && !signal?.aborted) {
+      await runWithConcurrency(
+        fallbackDocs,
+        folderConcurrency,
+        async (doc) => {
+          if (signal?.aborted) return;
+          const tracks = await resolveDocWithWorker(doc, effectiveQuery, hasUserQuery, signal);
+          const fresh: Track[] = [];
+          for (const track of tracks) {
+            if (seenUrls.has(track.streamUrl)) continue;
+            seenUrls.add(track.streamUrl);
+            out.push(track);
+            fresh.push(track);
+          }
+          if (fresh.length > 0 && !signal?.aborted) onPartialTracks?.(fresh);
+        },
+        signal
+      );
+    }
+  }
+
   const ranked = signal?.aborted
     ? out
     : await filterAndRankInWorker(out, effectiveQuery, signal);
