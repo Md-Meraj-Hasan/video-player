@@ -3,6 +3,8 @@ import http from 'node:http';
 const PORT = Number(process.env.PORT || 10000);
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-5.4';
+const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || '';
+const DEEPSEEK_MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
 const ALLOWED_ORIGINS = new Set(
@@ -178,6 +180,43 @@ async function requestOpenAI(query) {
   };
 }
 
+async function requestDeepSeek(query) {
+  const response = await fetch('https://api.deepseek.com/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + DEEPSEEK_API_KEY,
+    },
+    body: JSON.stringify({
+      model: DEEPSEEK_MODEL,
+      messages: [
+        { role: 'system', content: 'Identify canonical song metadata from user phrases, including Roman Hindi/Urdu, misspellings and partial lyric fragments. Do not invent details. Return only the requested JSON object. You do not have live web search; use your knowledge and return lower confidence when uncertain.' },
+        { role: 'user', content: buildSongPrompt(query) },
+      ],
+      response_format: { type: 'json_object' },
+      temperature: 0.1,
+      max_tokens: 1400,
+    }),
+    signal: AbortSignal.timeout(25_000),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = payload?.error?.message || `DeepSeek request failed (HTTP ${response.status})`;
+    const error = new Error(message);
+    error.status = response.status === 429 ? 429 : 502;
+    throw error;
+  }
+  const metadata = parseMetadata(payload?.choices?.[0]?.message?.content || '', query);
+  return {
+    ...metadata,
+    grounded: false,
+    sources: [],
+    webSearchQueries: [],
+    searchEntryPoint: null,
+    provider: 'deepseek',
+  };
+}
+
 async function requestGemini(query) {
   const prompt = buildSongPrompt(query);
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
@@ -235,7 +274,7 @@ async function discoverSongMetadata(query) {
   const cacheKey = query.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
   const cached = metadataCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
-  if (!OPENAI_API_KEY && !GEMINI_API_KEY) {
+  if (!OPENAI_API_KEY && !DEEPSEEK_API_KEY && !GEMINI_API_KEY) {
     const error = new Error('No AI API key is configured on the metadata server');
     error.status = 503;
     throw error;
@@ -252,20 +291,36 @@ async function discoverSongMetadata(query) {
       console.error('[NiceStream metadata] OpenAI failed; trying Gemini fallback:', error?.message || error);
     }
   }
+  let deepSeekError;
+  if (!result && DEEPSEEK_API_KEY) {
+    try {
+      result = await requestDeepSeek(query);
+    } catch (error) {
+      deepSeekError = error;
+      console.error('[NiceStream metadata] DeepSeek failed; trying Gemini fallback:', error?.message || error);
+    }
+  }
+  let geminiError;
   if (!result && GEMINI_API_KEY) {
     try {
       result = await requestGemini(query);
-    } catch (geminiError) {
-      if (openAIError) {
-        const openAIMessage = openAIError.noCredits ? 'OpenAI credits exhausted (temporarily skipped)' : String(openAIError.message || 'failed').slice(0, 110);
-        const combined = new Error('OpenAI: ' + openAIMessage + '; Gemini fallback: ' + String(geminiError.message || 'failed').slice(0, 110));
-        combined.status = Number(openAIError.status) === 429 && Number(geminiError.status) === 429 ? 429 : 502;
-        throw combined;
-      }
-      throw geminiError;
+    } catch (error) {
+      geminiError = error;
     }
   }
-  if (!result) throw openAIError || new Error('Song metadata discovery failed');
+  if (!result) {
+    const failures = [
+      openAIError && ('OpenAI: ' + (openAIError.noCredits ? 'credits exhausted' : String(openAIError.message || 'failed').slice(0, 100))),
+      deepSeekError && ('DeepSeek: ' + String(deepSeekError.message || 'failed').slice(0, 100)),
+      geminiError && ('Gemini: ' + String(geminiError.message || 'failed').slice(0, 100)),
+    ].filter(Boolean);
+    if (failures.length) {
+      const combined = new Error(failures.join('; '));
+      combined.status = [openAIError, deepSeekError, geminiError].some((error) => Number(error?.status) === 429) ? 429 : 502;
+      throw combined;
+    }
+    throw new Error('Song metadata discovery failed');
+  }
   if (metadataCache.size > 500) metadataCache.clear();
   metadataCache.set(cacheKey, { value: result, expiresAt: Date.now() + CACHE_TTL_MS });
   return result;
@@ -289,7 +344,7 @@ const server = http.createServer(async (req, res) => {
 
   const url = new URL(req.url || '/', 'http://localhost');
   if (req.method === 'GET' && url.pathname === '/health') {
-    return sendJson(res, 200, { ok: true, service: 'nicestream-metadata-api', configured: Boolean(OPENAI_API_KEY || GEMINI_API_KEY), providers: { openai: Boolean(OPENAI_API_KEY), gemini: Boolean(GEMINI_API_KEY) } }, origin);
+    return sendJson(res, 200, { ok: true, service: 'nicestream-metadata-api', configured: Boolean(OPENAI_API_KEY || DEEPSEEK_API_KEY || GEMINI_API_KEY), providers: { openai: Boolean(OPENAI_API_KEY), deepseek: Boolean(DEEPSEEK_API_KEY), gemini: Boolean(GEMINI_API_KEY) } }, origin);
   }
 
   if (req.method !== 'POST' || url.pathname !== '/api/song-metadata') {
