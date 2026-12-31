@@ -258,6 +258,22 @@ app.innerHTML = `
 
 const $ = selector => document.querySelector(selector);
 const input = $("#urlInput"), status = $("#status"), button = $("#downloadBtn");
+const importVideoButton = $("#importVideoBtn");
+importVideoButton?.addEventListener("click", async () => {
+  if (!Capacitor.isNativePlatform()) { status.textContent = "Video import is available in the Android app."; return; }
+  importVideoButton.disabled = true;
+  status.textContent = "Choose a video file saved on your phone…";
+  try {
+    const result = await YtDlp.importVideoFile({});
+    status.textContent = "✓ Imported " + (result.fileName || "video") + " to Download/NiceDownloader.";
+    await refreshDownloadedFiles();
+    updateDownloadSummary("Imported");
+    downloadState.innerHTML = '<div class="manager-status complete-status">' + icon("check") + ' IMPORTED</div><div class="manager-file-icon complete-file">' + icon("video") + '</div><b>Video imported</b><small>Download/NiceDownloader</small>';
+  } catch (error) {
+    const message = error?.message || String(error);
+    status.textContent = /cancel/i.test(message) ? "Video import cancelled." : "Import failed: " + message;
+  } finally { importVideoButton.disabled = false; }
+});
 const progressWrap = $("#progressWrap");
 const progressBar = $("#progressBar"), progressValue = $("#progressValue"), progressLabel = $("#progressLabel");
 const downloadState = $("#downloadState");
