@@ -29,7 +29,7 @@ function callNativeDownloader(action, payload = {}) {
   return new Promise((resolve, reject) => {
     const requestId = "nice-downloader-" + (++nativeRequestSequence);
     const timeoutMs = action === "downloadStream" ? 30 * 60 * 1000
-      : action === "httpRequest" ? 90000
+      : action === "httpRequest" ? 40000
       : action === "requestStoragePermission" ? 20000
       : action === "getStorageStatus" ? 8000
       : 15000;
@@ -119,7 +119,7 @@ async function getYouTubeClient(clientType) {
     youtubeClients.set(clientType, Innertube.create({
       client_type: clientType,
       retrieve_player: true,
-      enable_session_cache: false,
+      enable_session_cache: true,
       fetch: youtubeNativeFetch
     }));
   }
@@ -355,33 +355,33 @@ async function readYouTubeDetails(videoUrl) {
       const youtube = await getYouTubeClient(clientType);
       const info = await youtube.getBasicInfo(videoId);
       const rawFormats = info.streaming_data?.formats || [];
-      const formats = [];
-      let decipherFailures = 0;
-
-      for (const format of rawFormats) {
+      // Keep direct URLs on the fast path. Only decipher formats that genuinely
+      // require signature resolution, and resolve those independently in parallel.
+      const candidates = rawFormats.filter(format => {
         const mimeType = String(format.mime_type || "").toLowerCase();
-        if (!format.has_video || !format.has_audio || !mimeType.includes("video/mp4")) continue;
-        let streamUrl = "";
+        return format.has_video && format.has_audio && mimeType.includes("video/mp4");
+      });
+      const resolved = await Promise.all(candidates.map(async format => {
         try {
-          streamUrl = format.url || await format.decipher(youtube.session.player);
+          const streamUrl = format.url || await format.decipher(youtube.session.player);
+          if (!streamUrl || !streamUrl.startsWith("https://")) return null;
+          return {
+            url: streamUrl,
+            height: Number(format.height) || 0,
+            ext: "mp4",
+            filesize: Number(format.content_length) || 0,
+            hasVideo: true,
+            hasAudio: true,
+            mimeType: "video/mp4",
+            quality: format.quality_label || (format.height ? format.height + "p" : "MP4"),
+            sourceClient: clientType
+          };
         } catch {
-          decipherFailures += 1;
-          continue;
+          return null;
         }
-        if (!streamUrl || !streamUrl.startsWith("https://")) continue;
-        formats.push({
-          url: streamUrl,
-          height: Number(format.height) || 0,
-          ext: "mp4",
-          filesize: Number(format.content_length) || 0,
-          hasVideo: true,
-          hasAudio: true,
-          mimeType: "video/mp4",
-          quality: format.quality_label || (format.height ? format.height + "p" : "MP4"),
-          sourceClient: clientType
-        });
-      }
-
+      }));
+      const formats = resolved.filter(Boolean);
+      const decipherFailures = candidates.length - formats.length;
       formats.sort((a, b) => b.height - a.height);
       totalDecipherFailures += decipherFailures;
 
