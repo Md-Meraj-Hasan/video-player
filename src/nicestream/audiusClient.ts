@@ -226,7 +226,7 @@ export async function searchAudiusTracksDeep(
   } else if (lowerEffective === 'instruments') {
     queryBatch = ['indian instrumental', 'bollywood instrumental', 'indian classical instrumental'];
   } else if (lowerEffective === 'gazal') {
-    queryBatch = ['ghazal', 'urdu ghazal', 'pakistani ghazal', 'indian ghazal', 'mehdi hassan', 'ghulam ali', 'jagjit singh', 'pankaj udhas', 'talat aziz', 'farida khanum'];
+    queryBatch = ['ghazal', 'urdu ghazal', 'pakistani ghazal', 'indian ghazal', 'attaullah khan', 'attaullah khan niazi', 'chandan dass', 'chandan das', 'anup jalota', 'nayyara noor', 'nayara noor', 'noor jehan', 'nur jahan', 'mehdi hassan', 'ghulam ali', 'jagjit singh', 'pankaj udhas', 'talat aziz', 'farida khanum'];
   } else if (lowerEffective === 'qawwali') {
     queryBatch = ['qawwali', 'pakistani qawwali', 'indian qawwali', 'nusrat fateh ali khan', 'sabri brothers', 'rahat fateh ali khan', 'wadali brothers', 'aziz mian', 'abida parveen'];
   } else if (lowerEffective === 'urdu') {
