@@ -1,3 +1,47 @@
+
+const nativeRequestPending = new Map<string, { resolve: (value: unknown) => void; reject: (reason: Error) => void }>();
+let nativeRequestSequence = 0;
+
+function ensureParentNativeReplyListener(): void {
+  if (typeof window === 'undefined' || (window as Window & { __niceNativeReplyListener?: boolean }).__niceNativeReplyListener) return;
+  (window as Window & { __niceNativeReplyListener?: boolean }).__niceNativeReplyListener = true;
+  window.addEventListener('message', (event: MessageEvent) => {
+    const data = event.data;
+    if (data?.bridge !== 'nice-stream-native-result' || !data.requestId) return;
+    const pending = nativeRequestPending.get(String(data.requestId));
+    if (!pending) return;
+    nativeRequestPending.delete(String(data.requestId));
+    if (data.ok) pending.resolve(data.result);
+    else pending.reject(new Error(String(data.error || 'Native playback request failed')));
+  });
+}
+
+export function requestNativePlayer(action: string, payload: Record<string, unknown> = {}): Promise<unknown> {
+  if (typeof window === 'undefined' || window.parent === window) return Promise.reject(new Error('Native player bridge unavailable'));
+  ensureParentNativeReplyListener();
+  const requestId = `ns-${Date.now()}-${++nativeRequestSequence}`;
+  return new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(() => {
+      nativeRequestPending.delete(requestId);
+      reject(new Error(`Native player request timed out: ${action}`));
+    }, 5000);
+    nativeRequestPending.set(requestId, {
+      resolve: (value) => { window.clearTimeout(timeout); resolve(value); },
+      reject: (error) => { window.clearTimeout(timeout); reject(error); },
+    });
+    window.parent.postMessage({ bridge: 'nice-stream-native', requestId, action, payload }, '*');
+  });
+}
+
+export function subscribeNativePlayerEvents(callback: (eventName: string, data: Record<string, unknown>) => void): () => void {
+  const listener = (event: MessageEvent) => {
+    if (event.source !== window.parent || event.data?.type !== 'nice-stream-native-event') return;
+    callback(String(event.data.eventName || ''), (event.data.data || {}) as Record<string, unknown>);
+  };
+  window.addEventListener('message', listener);
+  return () => window.removeEventListener('message', listener);
+}
+
 import { qualityBadge, sourceLabel, Track } from './types';
 
 interface NativeAudioBridge {
