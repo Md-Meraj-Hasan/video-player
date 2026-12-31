@@ -42,9 +42,8 @@ export async function discoverSongMetadata(
       body: JSON.stringify({ query: cleanQuery }),
       signal: controller.signal,
     });
-    if (!response.ok) return null;
-
-    const payload = (await response.json()) as Partial<SongMetadataResult>;
+    const payload = (await response.json().catch(() => ({}))) as Partial<SongMetadataResult> & { error?: string };
+    if (!response.ok) throw new Error(payload.error || `Metadata API HTTP ${response.status}`);
     const candidates = Array.isArray(payload.candidates)
       ? payload.candidates.filter((item): item is SongMetadataCandidate =>
           Boolean(item && typeof item.title === 'string' && item.title.trim())
@@ -68,9 +67,10 @@ export async function discoverSongMetadata(
         ? payload.webSearchQueries.filter((item): item is string => typeof item === 'string').slice(0, 5)
         : [],
     };
-  } catch {
-    // Metadata discovery is optional; the existing Audius/Archive search remains available.
-    return null;
+  } catch (error) {
+    if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) return null;
+    // Keep provider search running, but let the UI expose why metadata discovery failed.
+    throw error instanceof Error ? error : new Error('Unknown metadata API error');
   } finally {
     window.clearTimeout(timeout);
     signal?.removeEventListener('abort', abort);
@@ -80,5 +80,7 @@ export async function discoverSongMetadata(
 export function getCanonicalSongSearchQuery(result: SongMetadataResult | null): string {
   if (!result?.candidates.length) return '';
   const best = [...result.candidates].sort((a, b) => b.confidence - a.confidence)[0];
-  return [best.title, best.artist].filter(Boolean).join(' ').trim();
+  // Search providers index song titles more consistently than combined title + singer strings.
+  // Keeping the singer out also prevents the strict local relevance filter rejecting valid title matches.
+  return best.title.trim();
 }
