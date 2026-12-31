@@ -123,7 +123,7 @@ async function discoverSongMetadata(query) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        tools: [{ google_search: {} }],
+        tools: [{ googleSearch: {} }],
         generationConfig: { temperature: 0.1, maxOutputTokens: 700 },
       }),
       signal: AbortSignal.timeout(20_000),
