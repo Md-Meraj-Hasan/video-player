@@ -430,95 +430,53 @@ export async function searchArchiveTracksDeep(
     if (out.length >= targetMinMatches) break;
   }
 
-  // Relaxed surname/distinctive-word fallback when a multi-word typo (e.g. "ajit jalota" -> "jalota",
-  // "attaullah khna" -> "attaullah") yielded very few tracks from the strict AND search.
+  // Generic recovery pass: when the strict full-query search is sparse, search
+  // the strongest words independently. This works for any song/artist/album and
+  // avoids maintaining a hand-written catalogue of individual tracks.
   if (startPage === 1 && hasUserQuery && out.length < 4 && !signal?.aborted) {
-    const cleanQ = normalizeSearchQuery(query);
-    const words = cleanQ.split(/\s+/).filter((w) => w.length >= 4);
-    const genericWords = new Set(['kumar', 'singh', 'khan', 'shah', 'begum', 'song', 'songs', 'music', 'hindi', 'urdu', 'ghazal']);
-    const distinctive = words
-      .filter((w) => !genericWords.has(w))
-      .sort((a, b) => b.length - a.length);
-    const focusWord = distinctive[0];
-    if (focusWord && words.length >= 2) {
-      const variants = expandQueryVariants(focusWord);
-      const fbQuery = `mediatype:(audio) AND -identifier:(gov.uscourts) AND -title:(quran OR interview OR podcast OR lecture OR sermon OR sholawat) AND (${variants
-        .map((v) => `"${v}"`)
-        .join(' OR ')})`;
-      onProgress?.(`Expanding search for "${focusWord}" across ${threadCount} threads...`);
-      try {
-        const fbPage = await fetchArchiveSearchPage(fbQuery, 1, 20, signal);
-        const fbDocs = fbPage.docs.filter((d) => !seenFolderIds.has(d.identifier));
-        fbDocs.forEach((d) => seenFolderIds.add(d.identifier));
-        if (fbDocs.length > 0 && !signal?.aborted) {
-          await runWithConcurrency(
-            fbDocs,
-            folderConcurrency,
-            async (doc) => {
-              if (signal?.aborted) return;
-              const tracks = await resolveDocWithWorker(doc, effectiveQuery, hasUserQuery, signal);
-              const fresh: Track[] = [];
-              for (const t of tracks) {
-                if (seenUrls.has(t.streamUrl)) continue;
-                seenUrls.add(t.streamUrl);
-                out.push(t);
-                fresh.push(t);
-              }
-              if (fresh.length > 0 && !signal?.aborted) {
-                onPartialTracks?.(fresh);
-              }
-            },
-            signal
-          );
-        }
-      } catch {
-        // Ignore relaxed fallback network failure.
-      }
-    }
-  }
-
-  // Some classic ghazals are indexed by singer/album rather than track title.
-  // Search those catalogue entries too, but keep matching against the user's exact song query.
-  const catalogueFallbacks: Record<string, string[]> = {
-    'tham ke baras': ['Alka Yagnik', 'Mere Mehboob'],
-    'maine munh ko kafan mein chhupa jab liya': ['Chandan Dass', 'Tamanna'],
-  };
-  const normalizedSongQuery = normalizeSearchQuery(query).replace(/\bme\b/g, 'mein');
-  const catalogueQueries = catalogueFallbacks[normalizedSongQuery];
-  if (startPage === 1 && hasUserQuery && catalogueQueries && out.length < 4 && !signal?.aborted) {
-    onProgress?.('Checking singer and album catalogues for this song...');
-    const fallbackPages = await Promise.allSettled(
-      catalogueQueries.map((catalogueQuery) =>
-        fetchArchiveSearchPage(buildQuery(catalogueQuery), 1, 20, signal)
-      )
-    );
-    const fallbackDocs: ArchiveDocMeta[] = [];
-    for (const result of fallbackPages) {
-      if (result.status !== 'fulfilled') continue;
-      for (const doc of result.value.docs) {
-        if (seenFolderIds.has(doc.identifier)) continue;
-        seenFolderIds.add(doc.identifier);
-        fallbackDocs.push(doc);
-      }
-    }
-    if (fallbackDocs.length > 0 && !signal?.aborted) {
-      await runWithConcurrency(
-        fallbackDocs,
-        folderConcurrency,
-        async (doc) => {
-          if (signal?.aborted) return;
-          const tracks = await resolveDocWithWorker(doc, effectiveQuery, hasUserQuery, signal);
-          const fresh: Track[] = [];
-          for (const track of tracks) {
-            if (seenUrls.has(track.streamUrl)) continue;
-            seenUrls.add(track.streamUrl);
-            out.push(track);
-            fresh.push(track);
-          }
-          if (fresh.length > 0 && !signal?.aborted) onPartialTracks?.(fresh);
-        },
-        signal
+    const words = normalizeSearchQuery(query)
+      .split(/\\s+/)
+      .filter((word) => word.length >= 4);
+    const genericWords = new Set([
+      'kumar', 'singh', 'khan', 'shah', 'begum', 'song', 'songs', 'music',
+      'hindi', 'urdu', 'ghazal', 'album', 'movie', 'mp3', 'audio',
+    ]);
+    const focusWords = [...new Set(words.filter((word) => !genericWords.has(word)))]
+      .sort((a, b) => b.length - a.length)
+      .slice(0, 3);
+    if (focusWords.length > 0) {
+      onProgress?.(`Expanding search using ${focusWords.length} distinctive query terms...`);
+      const fallbackPages = await Promise.allSettled(
+        focusWords.map((word) => fetchArchiveSearchPage(buildQuery(word), 1, 20, signal))
       );
+      const fallbackDocs: ArchiveDocMeta[] = [];
+      for (const result of fallbackPages) {
+        if (result.status !== 'fulfilled') continue;
+        for (const doc of result.value.docs) {
+          if (seenFolderIds.has(doc.identifier)) continue;
+          seenFolderIds.add(doc.identifier);
+          fallbackDocs.push(doc);
+        }
+      }
+      if (fallbackDocs.length > 0 && !signal?.aborted) {
+        await runWithConcurrency(
+          fallbackDocs,
+          folderConcurrency,
+          async (doc) => {
+            if (signal?.aborted) return;
+            const tracks = await resolveDocWithWorker(doc, effectiveQuery, hasUserQuery, signal);
+            const fresh: Track[] = [];
+            for (const track of tracks) {
+              if (seenUrls.has(track.streamUrl)) continue;
+              seenUrls.add(track.streamUrl);
+              out.push(track);
+              fresh.push(track);
+            }
+            if (fresh.length > 0 && !signal?.aborted) onPartialTracks?.(fresh);
+          },
+          signal
+        );
+      }
     }
   }
 
