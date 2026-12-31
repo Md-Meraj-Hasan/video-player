@@ -382,6 +382,7 @@ async function readYouTubeDetails(videoUrl) {
         }
       }
       if (clientError || !info || !youtube) throw clientError || new Error("No video information returned");
+      let adaptiveFormats = [];
       const rawFormats = info.streaming_data?.formats || [];
       const adaptiveRaw = info.streaming_data?.adaptive_formats || [];
       const candidates = rawFormats.filter(format => {
@@ -429,7 +430,7 @@ async function readYouTubeDetails(videoUrl) {
       ]);
       const usableAdaptiveVideos = adaptiveVideos.filter(Boolean).sort((a,b) => b.height-a.height);
       const usableAdaptiveAudios = adaptiveAudios.filter(Boolean).sort((a,b) => b.bitrate-a.bitrate);
-      const adaptiveFormats = usableAdaptiveVideos.length && usableAdaptiveAudios.length
+      adaptiveFormats = usableAdaptiveVideos.length && usableAdaptiveAudios.length
         ? usableAdaptiveVideos.map(video => ({ ...video, audioUrl: usableAdaptiveAudios[0].url,
             audioFilesize: usableAdaptiveAudios[0].filesize, hasVideo: true, hasAudio: true,
             mode: "adaptive", ext: "mp4", audioBitrate: usableAdaptiveAudios[0].bitrate }))
