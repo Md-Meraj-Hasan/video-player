@@ -483,7 +483,7 @@ export async function searchArchiveTracksDeep(
     'tham ke baras': ['Alka Yagnik', 'Mere Mehboob'],
     'maine munh ko kafan mein chhupa jab liya': ['Chandan Dass', 'Tamanna'],
   };
-  const normalizedSongQuery = normalizeSearchQuery(query);
+  const normalizedSongQuery = normalizeSearchQuery(query).replace(/\bme\b/g, 'mein');
   const catalogueQueries = catalogueFallbacks[normalizedSongQuery];
   if (startPage === 1 && hasUserQuery && catalogueQueries && out.length < 4 && !signal?.aborted) {
     onProgress?.('Checking singer and album catalogues for this song...');
