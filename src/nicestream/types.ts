@@ -537,7 +537,7 @@ function trackRelevanceScore(track: Track, query: string): number {
   let score = 0;
 
   // Prefer original recordings unless the user explicitly searches for an alternate version.
-  const explicitlyRequestedAlternate = /\\b(feat(?:uring)?|ft|remix|cover|karaoke|mashup|live|unplugged|instrumental|slowed|sped ?up|nightcore)\\b/i.test(query);
+  const explicitlyRequestedAlternate = /\b(feat(?:uring)?|ft|remix|cover|karaoke|mashup|live|unplugged|instrumental|slowed|sped ?up|nightcore)\b/i.test(query);
   if (isNonOriginalVersion(track) && !explicitlyRequestedAlternate) score -= 150;
 
   // MP3 smoothness & bitrate bonus (prefer smooth MP3 up to 320kbps)
