@@ -230,13 +230,6 @@ export async function searchAudiusTracksDeep(
     queryBatch = ["Shaan", "shaan songs"];
   }   else if (lowerEffective === "lucky ali") {
     queryBatch = ["Lucky Ali", "lucky ali songs"];
-  } else if (lowerEffective.replace(/\bme\b/g, 'mein') === 'maine munh ko kafan mein chhupa jab liya') {
-    // This track is catalogued on the Tamanna album by Chandan Dass.
-    queryBatch = ['Maine Munh Ko Kafan Mein Chhupa Jab Liya', 'Chandan Dass', 'Tamanna'];
-  } else if (lowerEffective === 'tham ke baras') {
-    // Audius may index this classic recording under its singer or album title.
-    // The original query remains the filter, so unrelated Alka Yagnik tracks are rejected.
-    queryBatch = ['Tham Ke Baras', 'Tham Ke Baras Female', 'Alka Yagnik', 'Mere Mehboob'];
   } else if (!normalizedQ && !cleanTag) {
     queryBatch = [
       'evergreen bollywood',
@@ -291,10 +284,20 @@ export async function searchAudiusTracksDeep(
   let hasMore = true;
 
   if (queryBatch.length > 1) {
+    // Deep-scan every alternate query; page-one-only fallbacks hid valid results.
     const perQuery = Math.max(10, Math.ceil(limit / 2));
+    const queryPages = normalizedQ
+      ? Math.min(Math.max(options.maxAutoPages ?? 3, 1), 3)
+      : Math.min(Math.max(options.maxAutoPages ?? 1, 1), 2);
+    const pageJobs = queryBatch.flatMap((q) =>
+      Array.from({ length: queryPages }, (_, pageIndex) => ({
+        query: q,
+        pageOffset: startOffset + pageIndex * perQuery,
+      }))
+    );
     const settled = await Promise.allSettled(
-      queryBatch.map(async (q) => {
-        const res = await fetchAudiusQuery(base, q, perQuery, offset, signal);
+      pageJobs.map(async ({ query: searchQuery, pageOffset }) => {
+        const res = await fetchAudiusQuery(base, searchQuery, perQuery, pageOffset, signal);
         const fresh = await filterAndRankInWorker(res.tracks, effectiveFilter, signal);
         const unique: Track[] = [];
         for (const t of fresh) {
@@ -307,17 +310,19 @@ export async function searchAudiusTracksDeep(
         return res;
       })
     );
-    pagesScanned = 1;
+    pagesScanned = queryPages;
     let anyFull = false;
+    let anyOk = false;
     for (const r of settled) {
       if (r.status === 'fulfilled') {
+        anyOk = true;
         if (r.value.rawCount >= perQuery) anyFull = true;
       } else if (!firstError) {
         firstError = r.reason;
       }
     }
-    offset += perQuery;
-    hasMore = anyFull;
+    offset = startOffset + queryPages * perQuery;
+    hasMore = anyOk && anyFull;
   } else {
     // Launch offset pages in parallel so Audius deep search finishes in 1 round-trip.
     const singleQ = queryBatch[0];
