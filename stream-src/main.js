@@ -93,7 +93,7 @@ async function archiveSearchPage(q,page){
  return{items:results,hasMore:successful.some(x=>x.docs.length===SEARCH_PAGE_SIZE&&page*SEARCH_PAGE_SIZE<x.numFound)};
 }
 function normalizeSearchText(value){
- return String(value||'').normalize('NFKC').toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu,' ').trim().replace(/\\s+/g,' ');
+ return String(value||'').normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\\s+/g,' ');
 }
 function trackRelevance(track,query){
  const phrase=normalizeSearchText(query);
