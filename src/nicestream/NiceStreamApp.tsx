@@ -228,7 +228,7 @@ export default function NiceStreamApp() {
     void discoverSongMetadata(debouncedQuery, controller.signal).then((result) => {
       if (controller.signal.aborted) return;
       if (!result || result.candidates.length === 0) {
-        setMetadataError('Gemini connected, but could not identify a matching song. Searching the original phrase instead.');
+        setMetadataError('Song identification service could not identify a match. Searching the original phrase instead.');
         return;
       }
       setMetadataResult(result);
@@ -238,7 +238,7 @@ export default function NiceStreamApp() {
       }
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
-      setMetadataError(error instanceof Error ? error.message : 'Gemini metadata request failed.');
+      setMetadataError(error instanceof Error ? error.message : 'Song identification service request failed.');
     });
     return () => controller.abort();
   }, [debouncedQuery]);
