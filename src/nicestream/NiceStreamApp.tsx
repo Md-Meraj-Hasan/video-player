@@ -1205,6 +1205,22 @@ export default function NiceStreamApp() {
                   className="w-full min-h-[56px] border-0 bg-transparent"
                 />
               )}
+              {metadataResult?.webSearchQueries?.length ? (
+                <div className="px-3 pb-2 text-[11px] text-slate-500">
+                  <span className="mr-2">Google Search:</span>
+                  {metadataResult.webSearchQueries.map((query) => (
+                    <a
+                      key={query}
+                      href={`https://www.google.com/search?q=${encodeURIComponent(query)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mr-2 underline underline-offset-2 hover:text-[#ff4d5a]"
+                    >
+                      {query}
+                    </a>
+                  ))}
+                </div>
+              ) : null}
               {metadataResult?.sources?.length ? (
                 <div className="px-3 pb-2 text-[11px] text-slate-500">
                   <span className="mr-2">Verified song details:</span>
