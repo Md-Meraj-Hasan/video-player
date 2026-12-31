@@ -55,6 +55,28 @@ class MerajPlaybackService : MediaSessionService() {
             }
         })
         val builder = MediaSession.Builder(this, exoPlayer)
+            .setCallback(object : MediaSession.Callback {
+                override fun onPlayerCommandRequest(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    playerCommand: Int
+                ): Int {
+                    // Android's default Previous action restarts the current song when
+                    // playback is past the seek threshold. NiceStream uses Previous
+                    // strictly as a track-navigation action instead.
+                    if (playerCommand == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) {
+                        val previousIndex = exoPlayer.previousMediaItemIndex
+                        if (previousIndex != C.INDEX_UNSET) {
+                            exoPlayer.seekTo(previousIndex, 0L)
+                        } else {
+                            exoPlayer.seekTo(0L)
+                        }
+                        exoPlayer.play()
+                        return androidx.media3.session.SessionResult.RESULT_SUCCESS
+                    }
+                    return androidx.media3.session.SessionResult.RESULT_SUCCESS
+                }
+            })
         if (sessionActivity != null) builder.setSessionActivity(sessionActivity)
         mediaSession = builder.build()
     }
