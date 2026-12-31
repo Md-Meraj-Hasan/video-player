@@ -129,6 +129,10 @@ async function getYouTubeClient(clientType) {
 // YouTube.js otherwise uses WebView fetch directly. Native HTTPS avoids WebView
 // fetch failures on Android and reuses the app's allow-listed Kotlin network layer.
 Platform.shim.fetch = youtubeNativeFetch;
+window.addEventListener("message", event => {
+  if (event.source !== window.parent || event.data?.type !== "nice-downloader-prewarm") return;
+  getYouTubeClient("ANDROID").catch(error => console.debug("YouTube client prewarm deferred", error));
+});
 const app = document.querySelector("#app");
 
 const icon = (name) => {
@@ -541,6 +545,7 @@ document.querySelector('[data-tab="settings"]').addEventListener("click", refres
 
 
 let formatLookupInProgress = false;
+let activePreviewRequestId = 0;
 let loadedFormatsForUrl = "";
 
 async function previewYouTubeLink(value) {
@@ -554,28 +559,32 @@ async function previewYouTubeLink(value) {
     status.textContent = "Video preview and format selection are available in the Android APK.";
     return;
   }
-  if (formatLookupInProgress) return;
   if (loadedFormatsForUrl === url.href) {
     $("#formatModal").hidden = false;
     return;
   }
+  const requestId = ++activePreviewRequestId;
   formatLookupInProgress = true;
   status.textContent = "Loading YouTube video details…";
   button.disabled = true;
   button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Loading video…';
   try {
     const info = await readYouTubeDetails(url.href);
+    if (requestId !== activePreviewRequestId) return;
     showFormatChoices(info);
     loadedFormatsForUrl = url.href;
     status.textContent = info.formats?.length ? "Video details and MP4 qualities loaded." : "Video details loaded, but no compatible MP4 stream is available.";
   } catch (error) {
+    if (requestId !== activePreviewRequestId) return;
     loadedFormatsForUrl = "";
     activeFormat = null;
     status.textContent = "Could not load video details: " + (error?.message || error);
   } finally {
-    formatLookupInProgress = false;
-    button.disabled = false;
-    button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Download now';
+    if (requestId === activePreviewRequestId) {
+      formatLookupInProgress = false;
+      button.disabled = false;
+      button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Download now';
+    }
   }
 }
 
