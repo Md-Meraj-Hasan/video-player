@@ -677,6 +677,27 @@ export default function NiceStreamApp() {
     }
   }), [queue]);
 
+  useEffect(() => {
+    if (!currentTrack || window.parent === window) return;
+    const pollNativeState = async () => {
+      try {
+        const state = await requestNativePlayer('getState') as {
+          isPlaying?: boolean; position?: number; duration?: number; currentIndex?: number;
+        };
+        nativePlaybackRef.current = true;
+        setIsPlaying(Boolean(state.isPlaying));
+        setPositionSec(Math.max(0, Number(state.position || 0) / 1000));
+        const nativeDuration = Math.max(0, Number(state.duration || 0) / 1000);
+        if (nativeDuration > 0) setDurationSec(nativeDuration);
+      } catch {
+        // No native session in browser preview; keep the web audio path unchanged.
+      }
+    };
+    void pollNativeState();
+    const timer = window.setInterval(() => { void pollNativeState(); }, 1200);
+    return () => window.clearInterval(timer);
+  }, [currentTrack?.id]);
+
   const skipPrev = useCallback(() => {
     if (queue.length === 0) return;
     if ((nativePlaybackRef.current && positionSec > 3) || (audioRef.current && audioRef.current.currentTime > 3)) {
