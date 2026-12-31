@@ -177,15 +177,15 @@ app.innerHTML = `
   <main class="stage">
     <section class="page active" id="page-home">
       <div class="hero-banner">
-        <div class="hero-copy"><div class="eyebrow"><span class="eyebrow-dot"></span> YOUTUBE VIDEO DOWNLOADER</div><h1>Your media.<br><span>Your way.</span></h1><p>Download supported videos in your preferred quality</p></div>
+        <div class="hero-copy"><div class="eyebrow"><span class="eyebrow-dot"></span> AUTHORIZED VIDEO DOWNLOADS</div><h1>Your media.<br><span>Your way.</span></h1><p>Download direct video files you own or have permission to save</p></div>
         <div class="hero-art"><div class="hero-ring"></div><div class="hero-download">${icon("download")}</div><div class="hero-play">▶</div></div>
         <div class="hero-glow"></div>
       </div>
 
       <div class="section-heading"><div><span class="section-kicker">GET STARTED</span><h2>New download</h2></div><span class="secure-chip">${icon("shield")} On-device</span></div>
       <div class="download-card">
-        <label for="urlInput">PASTE YOUR MEDIA LINK</label>
-        <div class="urlbox"><span class="url-icon">${icon("link")}</span><input id="urlInput" type="url" placeholder="Paste YouTube video link here…" autocomplete="url"><button id="clearLinkBtn" class="paste-btn" type="button" aria-label="Clear link" title="Clear link">${icon("cut")}</button></div>
+        <label for="urlInput">PASTE DIRECT VIDEO FILE LINK</label>
+        <div class="urlbox"><span class="url-icon">${icon("link")}</span><input id="urlInput" type="url" placeholder="Paste an authorized direct video file URL…" autocomplete="url"><button id="clearLinkBtn" class="paste-btn" type="button" aria-label="Clear link" title="Clear link">${icon("cut")}</button></div>
         <select id="quality" hidden><option value="best">Best</option><option value="audio">Audio</option></select>
         
         <button id="downloadBtn" class="primary"><span class="primary-icon">${icon("download")}</span> Load video details <span class="button-arrow">→</span></button>
@@ -496,6 +496,16 @@ function switchTab(tab) {
   document.querySelectorAll(".page").forEach(page => page.classList.toggle("active", page.id === "page-" + tab));
   document.querySelectorAll("[data-tab]").forEach(item => item.classList.toggle("active", item.dataset.tab === tab));
 }
+function validDirectMediaUrl(value) {
+  try {
+    const url = new URL(String(value || "").trim());
+    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return null;
+    const host = url.hostname.toLowerCase();
+    if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return null;
+    if (/^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host) || host === "0.0.0.0" || host === "::1") return null;
+    return url;
+  } catch { return null; }
+}
 function validWebUrl(value) {
   try {
     const url = new URL(value.trim());
@@ -611,43 +621,15 @@ let activePreviewRequestId = 0;
 let loadedFormatsForUrl = "";
 
 async function previewYouTubeLink(value) {
-  if (extractYouTubePlaylistId(value)) { await previewYouTubePlaylist(value); return; }
-  const url = validWebUrl(value);
-  if (!url) {
-    status.textContent = "Please paste a valid YouTube video link.";
+  const youtubeUrl = validWebUrl(value);
+  if (youtubeUrl) {
+    status.textContent = "YouTube links open in the official YouTube app. Tap Load video details to continue.";
     return;
   }
-  if (!Capacitor.isNativePlatform()) {
-    status.textContent = "Video preview and format selection are available in the Android APK.";
-    return;
-  }
-  if (loadedFormatsForUrl === url.href) {
-    $("#formatModal").hidden = false;
-    return;
-  }
-  const requestId = ++activePreviewRequestId;
-  formatLookupInProgress = true;
-  status.textContent = "Loading YouTube video details…";
-  button.disabled = true;
-  button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Loading video…';
-  try {
-    const info = await readYouTubeDetails(url.href);
-    if (requestId !== activePreviewRequestId) return;
-    showFormatChoices(info);
-    loadedFormatsForUrl = url.href;
-    status.textContent = info.formats?.length ? "Video details and MP4 qualities loaded." : "Video details loaded, but no compatible MP4 stream is available.";
-  } catch (error) {
-    if (requestId !== activePreviewRequestId) return;
-    loadedFormatsForUrl = "";
-    activeFormat = null;
-    status.textContent = "Could not load video details: " + (error?.message || error);
-  } finally {
-    if (requestId === activePreviewRequestId) {
-      formatLookupInProgress = false;
-      button.disabled = false;
-      button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Download now';
-    }
-  }
+  const mediaUrl = validDirectMediaUrl(value);
+  status.textContent = mediaUrl
+    ? "Direct media link detected: " + mediaUrl.hostname + ". Tap Load video details to download the authorized file."
+    : "Paste a valid HTTPS direct video-file URL (MP4, WebM, MOV, or another supported video file).";
 }
 
 let activePlaylist = null;
@@ -934,42 +916,52 @@ input.addEventListener("paste", () => {
 });
 
 async function startSelectedDownload() {
-  const url = validWebUrl(input.value);
-  if (!url) { status.textContent = "Please enter a valid YouTube video link."; input.focus(); return; }
-  if (!Capacitor.isNativePlatform()) { status.textContent = "Native downloading is available in the Android APK."; return; }
+  const youtubeUrl = validWebUrl(input.value);
+  if (youtubeUrl) {
+    if (!Capacitor.isNativePlatform()) { status.textContent = "Open this YouTube link in the official YouTube app."; return; }
+    try {
+      await YtDlp.openYouTubeVideo({url: youtubeUrl.href});
+      status.textContent = "Opened in YouTube. Use YouTube's own playback and offline options where available.";
+    } catch (error) { status.textContent = "Could not open YouTube: " + (error?.message || error); }
+    return;
+  }
+  const url = validDirectMediaUrl(input.value);
+  if (!url) { status.textContent = "Please enter a valid HTTPS direct video-file URL."; input.focus(); return; }
+  if (!Capacitor.isNativePlatform()) { status.textContent = "Direct video downloads are available in the Android APK."; return; }
   button.disabled = true;
-  button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Starting…';
+  button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Downloading…';
   progressWrap.hidden = false;
   progressBar.style.width = "0%";
   progressValue.textContent = "0%";
-  progressLabel.textContent = "Preparing downloader…";
-  status.textContent = "Preparing connection. If the source does not respond, the app will show a timeout.";
+  progressLabel.textContent = "Connecting…";
+  status.textContent = "Downloading direct video file from " + url.hostname + "…";
   downloadSessions += 1;
   updateDownloadSummary("Active");
-  downloadState.innerHTML = '<div class="manager-status active-status"><span class="pulse-dot"></span> ACTIVE DOWNLOAD</div><div class="manager-file-icon">${icon("video")}</div><b>Download in progress</b><small>' + escapeText(url.hostname) + '</small><div class="manager-progress"><span id="managerProgressBar"></span></div><small id="managerProgressText">Connecting to source…</small>';
+  downloadState.innerHTML = '<div class="manager-status active-status"><span class="pulse-dot"></span> ACTIVE DOWNLOAD</div><div class="manager-file-icon">' + icon("video") + '</div><b>Download in progress</b><small>' + escapeText(url.hostname) + '</small><div class="manager-progress"><span id="managerProgressBar"></span></div><small id="managerProgressText">Connecting to source…</small>';
   try {
     if (!progressListener) {
       progressListener = await YtDlp.addListener("downloadProgress", event => {
         const pct = Math.max(0, Math.min(100, Number(event.progress) || 0));
         progressBar.style.width = pct + "%";
         progressValue.textContent = Math.round(pct) + "%";
-        progressLabel.textContent = event.progress > 0 ? (event.etaSeconds > 0 ? "Downloading · ETA " + event.etaSeconds + "s" : "Downloading…") : (event.message || "Connecting to source…");
+        progressLabel.textContent = event.progress > 0 ? (event.etaSeconds > 0 ? "Downloading · ETA " + event.etaSeconds + "s" : "Downloading…") : (event.message || "Connecting…");
         const managerBar = $("#managerProgressBar"), managerText = $("#managerProgressText");
         if (managerBar) managerBar.style.width = pct + "%";
         if (managerText) managerText.textContent = Math.round(pct) + "% completed";
       });
     }
-    if (!activeFormat?.url) throw new Error("Please select a supported YouTube format first.");
-    const result = activeFormat.mode === "adaptive"
-      ? await YtDlp.downloadAdaptive({videoUrl:activeFormat.url,audioUrl:activeFormat.audioUrl,title:activeVideoTitle})
-      : await YtDlp.downloadStream({streamUrl:activeFormat.url,title:activeVideoTitle,extension:activeFormat.ext,mimeType:activeFormat.mimeType});
+    const pathname = decodeURIComponent(url.pathname || "");
+    const extMatch = pathname.match(/\.([a-z0-9]{2,5})$/i);
+    const extension = (extMatch?.[1] || "mp4").toLowerCase();
+    const mimeType = ({mp4:"video/mp4",m4v:"video/mp4",webm:"video/webm",mov:"video/quicktime",mkv:"video/x-matroska",avi:"video/x-msvideo"}[extension] || "video/mp4");
+    const result = await YtDlp.downloadStream({streamUrl:url.href,title:decodeURIComponent(pathname.split("/").pop() || "Downloaded video").replace(/\.[^.]+$/,""),extension,mimeType});
     progressBar.style.width = "100%";
     progressValue.textContent = "100%";
     progressLabel.textContent = "Completed";
     status.textContent = result.publicDownload ? "✓ Saved to Internal Storage / Download / NiceDownloader: " + (result.fileName || "video") : "✓ Download completed. App-private file: " + (result.filePath || result.folder || "open app storage");
     updateDownloadSummary("Completed");
     await refreshDownloadedFiles();
-    downloadState.innerHTML = '<div class="manager-status complete-status">${icon("check")} COMPLETED</div><div class="manager-file-icon complete-file">${icon("video")}</div><b>Download completed</b><small>' + escapeText(result.folder || "Saved in app Downloads") + '</small>';
+    downloadState.innerHTML = '<div class="manager-status complete-status">' + icon("check") + ' COMPLETED</div><div class="manager-file-icon complete-file">' + icon("video") + '</div><b>Download completed</b><small>' + escapeText(result.folder || "Saved in app Downloads") + '</small>';
   } catch (error) {
     const message = error?.message || String(error);
     status.textContent = "Download failed: " + message;
@@ -978,11 +970,12 @@ async function startSelectedDownload() {
     downloadState.innerHTML = '<div class="manager-status failed-status">DOWNLOAD FAILED</div><div class="manager-file-icon failed-file">!</div><b>Could not complete download</b><small>' + escapeText(message) + '</small>';
   } finally {
     button.disabled = false;
-    button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Download now';
+    button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Load video details';
     loadedFormatsForUrl = "";
     activeFormat = null;
     selectedFormat = "best";
-  }}
+  }
+}
 
 let selectedFormat = "best";
 function closeFormatModal() { $("#formatModal").hidden = true; }
@@ -1058,9 +1051,7 @@ if (window.visualViewport) {
   });
 }
 button.addEventListener("click", async () => {
-  const url = validWebUrl(input.value);
-  if (!url) { status.textContent = "Please enter a valid YouTube video link."; input.focus(); return; }
-  await previewYouTubeLink(url.href);
+  await startSelectedDownload();
 });
 $("#formatStart").addEventListener("click", async () => {
   $("#quality").value = selectedFormat; closeFormatModal(); await startSelectedDownload();
