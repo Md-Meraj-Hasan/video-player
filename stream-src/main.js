@@ -52,9 +52,12 @@ async function audiusSearchPage(q,offset){
 }
 function archiveQuery(term){
  const phrase=String(term||'').replace(/\\/g,' ').replace(/"/g,' ').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
- if(!phrase)return'mediatype:audio AND (subject:ghazal OR subject:qawwali OR subject:sufi OR subject:hindustani)';
- const safe='"'+phrase.replace(/"/g,'')+'"';
- return'mediatype:audio AND (title:'+safe+' OR creator:'+safe+' OR subject:'+safe+' OR description:'+safe+')';
+ if(!phrase)return'mediatype:audio AND (subject:ghazal OR subject:qawwali OR subject:sufi OR subject:hindustani OR subject:bollywood OR subject:indian OR subject:pakistani)';
+ const safe='"'+phrase+'"',fields=['title','creator','subject','description'];
+ const exact=fields.map(field=>field+':'+safe).join(' OR ');
+ const words=[...new Set(phrase.split(' ').filter(word=>word.length>1))];
+ const tokenMatch=words.length>1?' OR ('+words.map(word=>'('+fields.map(field=>field+':'+word).join(' OR ')+')').join(' AND ')+')':'';
+ return'mediatype:audio AND (('+exact+')'+tokenMatch+')';
 }
 async function mapArchiveItem(doc){
  try{
