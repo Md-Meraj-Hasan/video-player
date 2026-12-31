@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { searchArchiveTracksDeep } from './archiveClient';
 import { searchAudiusTracksDeep } from './audiusClient';
+import { discoverSongMetadata, getCanonicalSongSearchQuery } from './songMetadataClient';
 import ArchiveFolderModal from './ArchiveFolderModal';
 import { fetchRelatedTracks } from './relatedRadio';
 import {
@@ -115,6 +116,7 @@ export default function NiceStreamApp() {
   const [selectedTag, setSelectedTag] = useState<DiscoveryTag>('All');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [metadataSearchQuery, setMetadataSearchQuery] = useState('');
   const [phonePreview, setPhonePreview] = useState(false);
 
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -210,9 +212,28 @@ export default function NiceStreamApp() {
   const relatedAbortRef = useRef<AbortController | null>(null);
   const relatedReqIdRef = useRef(0);
   const lastSearchSeedRef = useRef('');
+  const metadataAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    metadataAbortRef.current?.abort();
+    setMetadataSearchQuery('');
+    if (debouncedQuery.length < 3) return;
+
+    const controller = new AbortController();
+    metadataAbortRef.current = controller;
+    void discoverSongMetadata(debouncedQuery, controller.signal).then((result) => {
+      if (controller.signal.aborted || !result) return;
+      const canonicalQuery = getCanonicalSongSearchQuery(result);
+      if (canonicalQuery && canonicalQuery.toLowerCase() !== debouncedQuery.toLowerCase()) {
+        setMetadataSearchQuery(canonicalQuery);
+      }
+    });
+    return () => controller.abort();
+  }, [debouncedQuery]);
 
   const loadCatalog = useCallback(async (append = false) => {
     if (append && isLoadingMore) return;
+    const searchQuery = metadataSearchQuery || debouncedQuery;
     searchAbortRef.current?.abort();
     const controller = new AbortController();
     searchAbortRef.current = controller;
@@ -226,7 +247,7 @@ export default function NiceStreamApp() {
       archiveCursorRef.current = { page: 1, hasMore: false };
       setIsLoading(true);
       setHasMoreResults(false);
-      setScanProgress(debouncedQuery ? `Deep searching "${debouncedQuery}"...` : null);
+      setScanProgress(searchQuery ? `Deep searching "${searchQuery}"...` : null);
     }
     setLoadError(null);
 
@@ -247,7 +268,7 @@ export default function NiceStreamApp() {
     const effectiveTag =
       selectedTag === 'All' ? undefined : selectedTag;
 
-    const effectiveQuery = debouncedQuery;
+    const effectiveQuery = searchQuery;
     // Category/artist selection must also drive ordering, even when the search box is empty.
     const rankingQuery = effectiveQuery || (selectedTag === 'All' ? '' : selectedTag);
     const onProgress = (msg: string) => {
@@ -298,9 +319,9 @@ export default function NiceStreamApp() {
     };
 
     const audiusTask = wantAudius
-      ? searchAudiusTracksDeep(debouncedQuery, effectiveTag, {
+      ? searchAudiusTracksDeep(searchQuery, effectiveTag, {
           startOffset: append ? audiusCursorRef.current.offset : 0,
-          maxAutoPages: append ? 2 : debouncedQuery ? 4 : 1,
+          maxAutoPages: append ? 2 : searchQuery ? 4 : 1,
           targetMinMatches: append ? 10 : 8,
           limit: 25,
           signal: controller.signal,
@@ -310,10 +331,10 @@ export default function NiceStreamApp() {
       : null;
 
     const archiveTask = wantArchive
-      ? searchArchiveTracksDeep(debouncedQuery, effectiveTag, {
+      ? searchArchiveTracksDeep(searchQuery, effectiveTag, {
           startPage: append ? archiveCursorRef.current.page : 1,
-          maxAutoPages: append ? 3 : debouncedQuery ? 6 : 2,
-          targetMinMatches: append ? 12 : debouncedQuery ? 12 : 8,
+          maxAutoPages: append ? 3 : searchQuery ? 6 : 2,
+          targetMinMatches: append ? 12 : searchQuery ? 12 : 8,
           rowsPerPage: 18,
           signal: controller.signal,
           onProgress,
@@ -386,14 +407,14 @@ export default function NiceStreamApp() {
     setScanProgress(null);
     setIsLoading(false);
     setIsLoadingMore(false);
-  }, [debouncedQuery, selectedTag, isLoadingMore, showNotice]);
+  }, [debouncedQuery, metadataSearchQuery, selectedTag, isLoadingMore, showNotice]);
 
   useEffect(() => {
     void loadCatalog(false);
     return () => {
       searchAbortRef.current?.abort();
     };
-  }, [debouncedQuery, selectedTag]);
+  }, [debouncedQuery, metadataSearchQuery, selectedTag]);
 
   const recordPlayed = useCallback((track: Track) => {
     setHistory((prev) => {
