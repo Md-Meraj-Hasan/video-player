@@ -118,6 +118,7 @@ export default function NiceStreamApp() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [metadataSearchQuery, setMetadataSearchQuery] = useState('');
   const [metadataResult, setMetadataResult] = useState<SongMetadataResult | null>(null);
+  const [metadataError, setMetadataError] = useState<string | null>(null);
   const [phonePreview, setPhonePreview] = useState(false);
 
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -219,17 +220,25 @@ export default function NiceStreamApp() {
     metadataAbortRef.current?.abort();
     setMetadataSearchQuery('');
     setMetadataResult(null);
+    setMetadataError(null);
     if (debouncedQuery.length < 3) return;
 
     const controller = new AbortController();
     metadataAbortRef.current = controller;
     void discoverSongMetadata(debouncedQuery, controller.signal).then((result) => {
-      if (controller.signal.aborted || !result) return;
+      if (controller.signal.aborted) return;
+      if (!result || result.candidates.length === 0) {
+        setMetadataError('Gemini connected, but could not identify a matching song. Searching the original phrase instead.');
+        return;
+      }
       setMetadataResult(result);
       const canonicalQuery = getCanonicalSongSearchQuery(result);
       if (canonicalQuery && canonicalQuery.toLowerCase() !== debouncedQuery.toLowerCase()) {
         setMetadataSearchQuery(canonicalQuery);
       }
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      setMetadataError(error instanceof Error ? error.message : 'Gemini metadata request failed.');
     });
     return () => controller.abort();
   }, [debouncedQuery]);
@@ -1197,6 +1206,16 @@ export default function NiceStreamApp() {
                 })}
                 </div>
               </div>
+              {metadataError && (
+                <div role="status" className="mx-3 mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+                  Song identification: {metadataError}
+                </div>
+              )}
+              {metadataResult?.candidates?.length ? (
+                <div className="px-3 pt-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+                  Identified: {metadataResult.candidates.slice(0, 3).map((candidate) => `${candidate.title}${candidate.artist ? ` — ${candidate.artist}` : ''}`).join(' · ')}
+                </div>
+              ) : null}
               {metadataResult?.searchEntryPoint && (
                 <iframe
                   title="Google Search suggestions"
