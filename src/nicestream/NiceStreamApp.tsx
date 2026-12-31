@@ -248,6 +248,8 @@ export default function NiceStreamApp() {
       selectedTag === 'All' ? undefined : selectedTag;
 
     const effectiveQuery = debouncedQuery;
+    // Category/artist selection must also drive ordering, even when the search box is empty.
+    const rankingQuery = effectiveQuery || (selectedTag === 'All' ? '' : selectedTag);
     const onProgress = (msg: string) => {
       if (myReqId === requestIdRef.current && !controller.signal.aborted) {
         setScanProgress(msg);
@@ -272,7 +274,7 @@ export default function NiceStreamApp() {
           seenUrls.add(t.streamUrl);
           merged.push(t);
         }
-        return rankTracksForSearch(merged, effectiveQuery);
+        return rankTracksForSearch(merged, rankingQuery);
       });
       if (evergreenRadioRef.current && selectedTag === 'hits everygreen' && !debouncedQuery && filteredFresh.length > 0) {
         setQueue((prevQueue) => {
@@ -1182,9 +1184,11 @@ export default function NiceStreamApp() {
                 {activeTab === 'home'
                   ? debouncedQuery
                     ? `Results for "${debouncedQuery}"`
+                    : selectedTag === 'All'
+                    ? 'Top Songs · All Categories'
                     : selectedTag === 'hits everygreen'
                       ? 'Evergreen Bollywood Hits'
-                      : 'Trending in India & Pakistan'
+                      : `Top Songs · ${selectedTag}`
                   : activeTab === 'favorites'
                     ? 'Favorites'
                     : 'Offline Downloads'}
