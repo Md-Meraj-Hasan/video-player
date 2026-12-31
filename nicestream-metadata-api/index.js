@@ -150,6 +150,7 @@ async function discoverSongMetadata(query) {
   return {
     ...metadata,
     sources,
+    webSearchQueries: Array.isArray(grounding.webSearchQueries) ? grounding.webSearchQueries.map((value) => String(value)).slice(0, 5) : [],
     searchEntryPoint: grounding.searchEntryPoint?.renderedContent || null,
   };
 }
