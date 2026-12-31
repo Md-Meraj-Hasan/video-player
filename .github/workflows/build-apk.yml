@@ -105,7 +105,7 @@ jobs:
 
       - name: Build web assets
         env:
-          VITE_NICESTREAM_METADATA_API_URL: ${{ secrets.VITE_NICESTREAM_METADATA_API_URL }}
+          VITE_NICESTREAM_METADATA_API_URL: https://nicestream-song-metadata.onrender.com
         run: npm run build
 
       - name: Verify built HTML and local assets
