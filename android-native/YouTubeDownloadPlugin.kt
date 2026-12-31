@@ -351,6 +351,9 @@ class YouTubeDownloadPlugin : Plugin() {
                     activeDownloadConnection = connection
                     try {
                         configureMediaConnection(connection)
+                        // Google Video Server can reject a plain full-body GET for some
+                        // player clients. Start with an explicit byte-range GET instead.
+                        connection.setRequestProperty("Range", "bytes=0-")
                         val code = connection.responseCode
                         if (code !in 200..299) {
                             val detail = runCatching {
@@ -496,7 +499,9 @@ class YouTubeDownloadPlugin : Plugin() {
                 activeDownloadConnection = connection
                 configureMediaConnection(connection)
                 connection.readTimeout = 60000
-                if (offset > 0L) connection.setRequestProperty("Range", "bytes=$offset-")
+                // Always use a range GET, including the first request. Some
+                // googlevideo endpoints reject an un-ranged GET with HTTP 403.
+                connection.setRequestProperty("Range", "bytes=$offset-")
                 connection.connect()
 
                 var code = connection.responseCode
@@ -507,12 +512,19 @@ class YouTubeDownloadPlugin : Plugin() {
                     activeDownloadConnection = connection
                     configureMediaConnection(connection)
                     connection.readTimeout = 60000
+                    connection.setRequestProperty("Range", "bytes=0-")
                     connection.connect()
                     code = connection.responseCode
                     offset = 0L
                     tempFile.delete()
                 }
-                if (code !in 200..299) throw IllegalStateException("Media server returned HTTP $code")
+                if (code !in 200..299) {
+                    val detail = runCatching {
+                        connection.errorStream?.bufferedReader()?.use { it.readText().take(240) }
+                    }.getOrNull().orEmpty()
+                    if (code == HttpURLConnection.HTTP_FORBIDDEN) tempFile.delete()
+                    throw IllegalStateException("Media server returned HTTP $code ${connection.responseMessage.orEmpty()} $detail".trim())
+                }
 
                 val contentRange = connection.getHeaderField("Content-Range")
                 val rangeTotal = Regex("/(\\d+)$").find(contentRange.orEmpty())?.groupValues?.get(1)?.toLongOrNull()
