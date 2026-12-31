@@ -63,7 +63,6 @@ import {
   Playlist,
   qualityBadge,
   rankTracksForSearch,
-  SourceFilter,
   sourceLabel,
   Track,
 } from './types';
@@ -113,7 +112,7 @@ function TrackArtwork({
 export default function NiceStreamApp() {
   const [theme, setTheme] = useState<'dark' | 'light'>(loadTheme);
   const [activeTab, setActiveTab] = useState<TabId>('home');
-  const [selectedTag, setSelectedTag] = useState<DiscoveryTag>('Evergreen');
+  const [selectedTag, setSelectedTag] = useState<DiscoveryTag>('All');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [phonePreview, setPhonePreview] = useState(false);
@@ -246,11 +245,7 @@ export default function NiceStreamApp() {
     }
 
     const effectiveTag =
-      selectedTag === 'All' ||
-      selectedTag === 'Archive' ||
-      selectedTag === '320k'
-        ? undefined
-        : selectedTag;
+      selectedTag === 'All' ? undefined : selectedTag;
 
     const effectiveQuery = debouncedQuery || effectiveTag || '';
     const onProgress = (msg: string) => {
@@ -263,8 +258,6 @@ export default function NiceStreamApp() {
       if (myReqId !== requestIdRef.current || controller.signal.aborted) return;
       const filteredFresh = freshRaw.filter((t) => {
         if (t.isMp3 === false || t.quality === 'flac') return false;
-        if (selectedTag === '320k') return t.quality === 'kbps320' || t.bitrateKbps >= 256;
-        if (selectedTag === 'Archive') return t.source === 'archive';
         return isRelevantMusicTrack(t, effectiveQuery);
       });
       if (filteredFresh.length === 0 && !replaceBase) return;
@@ -281,7 +274,7 @@ export default function NiceStreamApp() {
         }
         return rankTracksForSearch(merged, effectiveQuery);
       });
-      if (evergreenRadioRef.current && selectedTag === 'Evergreen' && !debouncedQuery && filteredFresh.length > 0) {
+      if (evergreenRadioRef.current && selectedTag === 'hits everygreen' && !debouncedQuery && filteredFresh.length > 0) {
         setQueue((prevQueue) => {
           const seenIds = new Set(prevQueue.map((t) => t.id));
           const seenUrls = new Set(prevQueue.map((t) => t.streamUrl));
@@ -368,8 +361,6 @@ export default function NiceStreamApp() {
 
     const filteredIncoming = incoming.filter((t) => {
       if (t.isMp3 === false || t.quality === 'flac') return false;
-      if (selectedTag === '320k') return t.quality === 'kbps320' || t.bitrateKbps >= 256;
-      if (selectedTag === 'Archive') return t.source === 'archive';
       return isRelevantMusicTrack(t, effectiveQuery);
     });
 
@@ -547,7 +538,7 @@ export default function NiceStreamApp() {
         mode ??
         (activeTab === 'home' && debouncedQuery.length > 0
           ? 'related'
-          : activeTab === 'home' && selectedTag === 'Evergreen' && !debouncedQuery
+          : activeTab === 'home' && selectedTag === 'hits everygreen' && !debouncedQuery
             ? 'evergreen'
             : 'default');
 
@@ -1120,8 +1111,11 @@ export default function NiceStreamApp() {
         <section className="min-w-0">
           {activeTab === 'home' && (
             <>
-              {/* Search Bar */}
-              <div className="relative">
+              {/* Search + category filters are one connected control */}
+              <div className={`overflow-hidden rounded-xl border ${
+                isDark ? 'border-[#292935] bg-[#16161f]' : 'border-slate-300 bg-white'
+              }`}>
+                <div className="relative">
                 <Search className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 <input
                   type="search"
@@ -1133,10 +1127,8 @@ export default function NiceStreamApp() {
                     }
                   }}
                   placeholder="Search Mehdi Hassan, Ghulam Ali, Qawwali, Bollywood..."
-                  className={`w-full h-11 pl-10 pr-10 text-sm rounded-xl border outline-none transition-colors ${
-                    isDark
-                      ? 'bg-[#16161f] border-[#292935] text-white placeholder:text-slate-500 focus:border-[#ff4d5a]'
-                      : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-[#ff4d5a]'
+                  className={`w-full h-11 pl-10 pr-10 text-sm border-0 outline-none bg-transparent focus:ring-0 ${
+                    isDark ? 'text-white placeholder:text-slate-500' : 'text-slate-900 placeholder:text-slate-400'
                   }`}
                 />
                 {searchInput && (
@@ -1152,10 +1144,12 @@ export default function NiceStreamApp() {
                     <X className="h-4 w-4" />
                   </button>
                 )}
-              </div>
+                </div>
 
-              {/* Filter Chips */}
-              <div className="mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                {/* Only the requested categories; visually attached to search */}
+                <div className={`flex items-center gap-2 overflow-x-auto no-scrollbar border-t px-2.5 py-2 ${
+                  isDark ? 'border-[#292935]' : 'border-slate-200'
+                }`}>
                 {DISCOVERY_TAGS.map((tag) => {
                   const active = selectedTag === tag;
                   return (
@@ -1175,6 +1169,7 @@ export default function NiceStreamApp() {
                     </button>
                   );
                 })}
+                </div>
               </div>
             </>
           )}
