@@ -92,9 +92,34 @@ async function archiveSearchPage(q,page){
  }
  return{items:results,hasMore:successful.some(x=>x.docs.length===SEARCH_PAGE_SIZE&&page*SEARCH_PAGE_SIZE<x.numFound)};
 }
-function mergeTracks(existing,incoming){
+function normalizeSearchText(value){
+ return String(value||'').normalize('NFKC').toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu,' ').trim().replace(/\\s+/g,' ');
+}
+function trackRelevance(track,query){
+ const phrase=normalizeSearchText(query);
+ if(!phrase)return 0;
+ const tokens=[...new Set(phrase.split(' ').filter(Boolean))];
+ const title=normalizeSearchText(track.title),artist=normalizeSearchText(track.artist),album=normalizeSearchText(track.album);
+ const metadata=[title,artist,album].filter(Boolean).join(' ');
+ let titleHits=0,allTitle=tokens.length>0;
+ for(const token of tokens){if(title.includes(token))titleHits++;else allTitle=false;}
+ const metadataHits=tokens.filter(token=>metadata.includes(token)).length;
+ let score=0;
+ if(title===phrase)score+=1200;
+ else if(title.includes(phrase))score+=1000;
+ if(allTitle)score+=650;
+ score+=Math.round(titleHits/Math.max(tokens.length,1)*400);
+ score+=Math.round(metadataHits/Math.max(tokens.length,1)*180);
+ if(title.startsWith(phrase))score+=150;
+ return score;
+}
+function sortTracksByRelevance(list,query){
+ return list.map((track,index)=>({track,index,score:trackRelevance(track,query)}))
+  .sort((a,b)=>b.score-a.score||a.index-b.index).map(x=>x.track);
+}
+function mergeTracks(existing,incoming,query=searchState.query){
  const seen=new Set(existing.map(x=>x.id));
- return existing.concat(incoming.filter(x=>!seen.has(x.id)&&seen.add(x.id)));
+ return sortTracksByRelevance(existing.concat(incoming.filter(x=>!seen.has(x.id)&&seen.add(x.id))),query);
 }
 async function search(){
  const id=++request,q=$('#query').value.trim(),source=$('#source').value;
@@ -108,7 +133,7 @@ async function search(){
  items=[];let successes=0,failures=[];
  settled.forEach((result,index)=>{
   if(result.status==='fulfilled'){
-   successes++;items=mergeTracks(items,result.value.items);
+   successes++;items=mergeTracks(items,result.value.items,q);
    if(jobs[index][0]==='Audius'){searchState.audiusOffset=SEARCH_PAGE_SIZE;searchState.hasMoreAudius=result.value.hasMore}
    if(jobs[index][0]==='Internet Archive'){searchState.archivePage=1;searchState.hasMoreArchive=result.value.hasMore}
   }else failures.push(jobs[index][0]);
@@ -125,7 +150,7 @@ async function loadMore(){
  const settled=await Promise.allSettled(jobs.map(x=>x[1]));let added=0,failed=[];
  settled.forEach((result,index)=>{
   if(result.status==='fulfilled'){
-   const before=items.length;items=mergeTracks(items,result.value.items);added+=items.length-before;
+   const before=items.length;items=mergeTracks(items,result.value.items,searchState.query);added+=items.length-before;
    if(jobs[index][0]==='Audius'){searchState.audiusOffset+=SEARCH_PAGE_SIZE;searchState.hasMoreAudius=result.value.hasMore}
    if(jobs[index][0]==='Internet Archive'){searchState.archivePage++;searchState.hasMoreArchive=result.value.hasMore}
   }else failed.push(jobs[index][0]);
