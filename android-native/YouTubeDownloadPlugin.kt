@@ -8,6 +8,10 @@ import android.provider.Settings
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.media.MediaExtractor
+import android.media.MediaMuxer
+import android.media.MediaFormat
+import android.media.MediaCodec
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -285,6 +289,163 @@ class YouTubeDownloadPlugin : Plugin() {
             startDownload(call)
         } else {
             call.reject("Storage permission was denied. Allow storage access to save downloads.")
+        }
+    }
+
+
+    @PluginMethod
+    fun downloadAdaptive(call: PluginCall) {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P && getPermissionState("storage") != PermissionState.GRANTED) {
+            requestPermissionForAlias("storage", call, "adaptiveStoragePermissionCallback")
+            return
+        }
+        startAdaptiveDownload(call)
+    }
+
+    @PermissionCallback
+    private fun adaptiveStoragePermissionCallback(call: PluginCall) {
+        if (getPermissionState("storage") == PermissionState.GRANTED) startAdaptiveDownload(call)
+        else call.reject("Storage permission was denied. Allow storage access to save downloads.")
+    }
+
+    private fun startAdaptiveDownload(call: PluginCall) {
+        val videoRaw = call.getString("videoUrl")?.trim().orEmpty()
+        val audioRaw = call.getString("audioUrl")?.trim().orEmpty()
+        val title = call.getString("title")?.trim().orEmpty().ifBlank { "YouTube video" }
+        fun validMedia(raw: String): Boolean {
+            val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return false
+            val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
+            return uri.scheme == "https" && (host == "googlevideo.com" || host.endsWith(".googlevideo.com"))
+        }
+        if (!validMedia(videoRaw) || !validMedia(audioRaw)) {
+            call.reject("Invalid adaptive YouTube media stream URL.")
+            return
+        }
+        thread(name = "NiceDownloader-adaptive") {
+            var destination: Uri? = null
+            var legacyDestination: java.io.File? = null
+            val tempDir = java.io.File(getContext().cacheDir, "NiceDownloaderAdaptive")
+            val videoFile = java.io.File(tempDir, "video.part")
+            val audioFile = java.io.File(tempDir, "audio.part")
+            val mergedFile = java.io.File(tempDir, "merged.mp4")
+            try {
+                cancelActiveDownload = false
+                if (!tempDir.exists() && !tempDir.mkdirs()) throw IllegalStateException("Could not create temporary folder")
+                fun fetchStream(raw: String, target: java.io.File, label: String) {
+                    val connection = URL(raw).openConnection() as HttpURLConnection
+                    activeDownloadConnection = connection
+                    try {
+                        connection.connectTimeout = 15000
+                        connection.readTimeout = 60000
+                        connection.instanceFollowRedirects = true
+                        connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+                        connection.setRequestProperty("Accept-Encoding", "identity")
+                        val code = connection.responseCode
+                        if (code !in 200..299) throw IllegalStateException("$label stream returned HTTP $code")
+                        BufferedInputStream(connection.inputStream).use { input ->
+                            java.io.FileOutputStream(target).use { output ->
+                                val buffer = ByteArray(256 * 1024)
+                                var total = 0L
+                                while (true) {
+                                    if (cancelActiveDownload) throw InterruptedException("Download cancelled by user")
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    output.write(buffer, 0, count)
+                                    total += count
+                                }
+                                output.fd.sync()
+                                if (total <= 0L) throw IllegalStateException("$label stream was empty")
+                            }
+                        }
+                    } finally {
+                        connection.disconnect()
+                        if (activeDownloadConnection === connection) activeDownloadConnection = null
+                    }
+                }
+                fetchStream(videoRaw, videoFile, "Video")
+                notifyListeners("downloadProgress", JSObject().put("progress", 45).put("etaSeconds", 0).put("message", "Video stream downloaded; fetching audio…"))
+                fetchStream(audioRaw, audioFile, "Audio")
+                notifyListeners("downloadProgress", JSObject().put("progress", 85).put("etaSeconds", 0).put("message", "Merging video and audio…"))
+
+                val videoExtractor = MediaExtractor()
+                val audioExtractor = MediaExtractor()
+                var muxer: MediaMuxer? = null
+                try {
+                    videoExtractor.setDataSource(videoFile.absolutePath)
+                    audioExtractor.setDataSource(audioFile.absolutePath)
+                    val videoTrack = (0 until videoExtractor.trackCount).firstOrNull {
+                        videoExtractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+                    } ?: throw IllegalStateException("Downloaded video stream has no supported video track")
+                    val audioTrack = (0 until audioExtractor.trackCount).firstOrNull {
+                        audioExtractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+                    } ?: throw IllegalStateException("Downloaded audio stream has no supported audio track")
+                    muxer = MediaMuxer(mergedFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                    val outVideo = muxer.addTrack(videoExtractor.getTrackFormat(videoTrack))
+                    val outAudio = muxer.addTrack(audioExtractor.getTrackFormat(audioTrack))
+                    muxer.start()
+                    fun copyTrack(extractor: MediaExtractor, sourceTrack: Int, targetTrack: Int) {
+                        extractor.selectTrack(sourceTrack)
+                        val buffer = java.nio.ByteBuffer.allocate(2 * 1024 * 1024)
+                        val info = MediaCodec.BufferInfo()
+                        while (true) {
+                            if (cancelActiveDownload) throw InterruptedException("Download cancelled by user")
+                            buffer.clear()
+                            val size = extractor.readSampleData(buffer, 0)
+                            if (size < 0) break
+                            info.offset = 0
+                            info.size = size
+                            info.presentationTimeUs = extractor.sampleTime
+                            info.flags = extractor.sampleFlags
+                            muxer?.writeSampleData(targetTrack, buffer, info)
+                            extractor.advance()
+                        }
+                        extractor.unselectTrack(sourceTrack)
+                    }
+                    copyTrack(videoExtractor, videoTrack, outVideo)
+                    copyTrack(audioExtractor, audioTrack, outAudio)
+                    muxer.stop()
+                } finally {
+                    runCatching { muxer?.release() }
+                    videoExtractor.release()
+                    audioExtractor.release()
+                }
+                if (!mergedFile.isFile || mergedFile.length() <= 0L) throw IllegalStateException("Merged MP4 is empty")
+                val safeName = title.replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_").trim().take(100).ifBlank { "YouTube video" } + ".mp4"
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/NiceDownloader")
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    destination = getContext().contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Could not create public Downloads entry")
+                    getContext().contentResolver.openOutputStream(destination!!, "w")?.use { output ->
+                        java.io.FileInputStream(mergedFile).use { input -> input.copyTo(output, 256 * 1024) }
+                    } ?: throw IllegalStateException("Could not write merged MP4")
+                    getContext().contentResolver.update(destination!!, ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }, null, null)
+                } else {
+                    val folder = java.io.File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "NiceDownloader")
+                    if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("Could not create Downloads folder")
+                    legacyDestination = java.io.File(folder, safeName)
+                    mergedFile.copyTo(legacyDestination!!, overwrite = true)
+                }
+                notifyListeners("downloadProgress", JSObject().put("progress", 100).put("etaSeconds", 0).put("message", "Download completed"))
+                call.resolve(JSObject().put("success", true).put("publicDownload", true).put("fileName", safeName).put("folder", "Download/NiceDownloader").put("filePath", "Download/NiceDownloader/$safeName"))
+            } catch (error: Exception) {
+                destination?.let { runCatching { getContext().contentResolver.delete(it, null, null) } }
+                legacyDestination?.let { runCatching { it.delete() } }
+                call.reject("Adaptive download failed: " + (error.message ?: "network or muxing error"))
+            } finally {
+                activeDownloadConnection = null
+                videoFile.delete()
+                audioFile.delete()
+                mergedFile.delete()
+            }
         }
     }
 
