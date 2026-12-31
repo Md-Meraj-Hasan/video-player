@@ -23,3 +23,5 @@ html,body{background:var(--bg)!important;color:var(--text)!important}
 .track img{background:var(--accent-soft)}
 .track button,.stream-controls button{background:var(--accent-soft);border-color:var(--line);color:var(--text)}
 .player-top button{color:var(--muted)}
+
+.load-more{flex:none;width:100%;margin:10px 0 4px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--accent-soft);color:var(--text);font:inherit;font-weight:600}.load-more:disabled{opacity:.6}.load-more[hidden]{display:none!important}
