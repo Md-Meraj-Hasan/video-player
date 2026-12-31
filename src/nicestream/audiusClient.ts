@@ -230,8 +230,11 @@ export async function searchAudiusTracksDeep(
     queryBatch = ["Shaan", "shaan songs"];
   }   else if (lowerEffective === "lucky ali") {
     queryBatch = ["Lucky Ali", "lucky ali songs"];
-  }
-  else if (!normalizedQ && !cleanTag) {
+  } else if (lowerEffective === 'tham ke baras') {
+    // Audius may index this classic recording under its singer or album title.
+    // The original query remains the filter, so unrelated Alka Yagnik tracks are rejected.
+    queryBatch = ['Tham Ke Baras', 'Tham Ke Baras Female', 'Alka Yagnik', 'Mere Mehboob'];
+  } else if (!normalizedQ && !cleanTag) {
     queryBatch = [
       'evergreen bollywood',
       'kishore kumar',
