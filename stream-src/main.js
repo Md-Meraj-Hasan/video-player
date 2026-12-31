@@ -31,3 +31,5 @@ window.addEventListener('message',event=>{
    document.documentElement.dataset.theme=allowed.includes(message.theme)?message.theme:'default';
  }
 });
+
+// Theme bridge is shared with the parent multimedia shell.
