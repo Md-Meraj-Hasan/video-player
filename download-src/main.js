@@ -50,6 +50,7 @@ const YtDlp = {
   httpRequest: payload => callNativeDownloader("httpRequest", payload),
   downloadStream: payload => callNativeDownloader("downloadStream", payload),
   openYouTubeVideo: payload => callNativeDownloader("openYouTubeVideo", payload),
+  importVideoFile: payload => callNativeDownloader("importVideoFile", payload),
   downloadAdaptive: payload => callNativeDownloader("downloadAdaptive", payload),
   getStorageStatus: payload => callNativeDownloader("getStorageStatus", payload),
   requestStoragePermission: payload => callNativeDownloader("requestStoragePermission", payload),
@@ -190,7 +191,8 @@ app.innerHTML = `
         <select id="quality" hidden><option value="best">Best</option><option value="audio">Audio</option></select>
         
         <button id="downloadBtn" class="primary"><span class="primary-icon">${icon("download")}</span> Download direct video <span class="button-arrow">→</span></button>
-        <p class="status" id="status" role="status">Only download direct media files you own or are allowed to save. YouTube links are not opened here; paste a direct authorized video-file URL.</p>
+        <button id="importVideoBtn" class="secondary" type="button"><span class="primary-icon">${icon("folder")}</span> Import video saved on this phone</button>
+        <p class="status" id="status" role="status">For your own YouTube uploads: save the video to your device in YouTube or YouTube Studio, then use Import video. Direct authorized video-file URLs can be downloaded here.</p>
         <div class="progress-wrap" id="progressWrap" hidden><div class="progress-head"><span id="progressLabel">Connecting…</span><b id="progressValue">0%</b></div><div class="progress-track"><div id="progressBar"></div></div></div>
       </div>
     </section>
@@ -919,7 +921,7 @@ input.addEventListener("paste", () => {
 async function startSelectedDownload() {
   const youtubeUrl = validWebUrl(input.value);
   if (youtubeUrl) {
-    status.textContent = "YouTube link detected. This downloader accepts authorized direct HTTPS video-file URLs only; it will not open YouTube or download protected YouTube streams. Paste a direct MP4/WebM/MOV/MKV/AVI file URL to download.";
+    status.textContent = "YouTube page link detected. This app cannot fetch protected YouTube streams. For a video you uploaded, use YouTube or YouTube Studio → Your videos → Save to device, then tap Import video saved on this phone. For other videos, use a download link supplied by the rights holder.";
     return;
   }
   const url = validDirectMediaUrl(input.value);
