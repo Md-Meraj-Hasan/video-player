@@ -140,6 +140,30 @@ class MerajMediaPlayerPlugin : Plugin() {
     @PluginMethod fun getState(call: PluginCall) = withController(call) { p ->
         call.resolve(JSObject().apply { put("isPlaying", p.isPlaying); put("position", p.currentPosition); put("duration", p.duration.coerceAtLeast(0L)); put("playbackState", p.playbackState); put("currentIndex", p.currentMediaItemIndex); put("mediaId", p.currentMediaItem?.mediaId ?: "") })
     }
+    @PluginMethod fun skipPreviousTrack(call: PluginCall) = withController(call) { p ->
+        val previousIndex = p.previousMediaItemIndex
+        if (previousIndex != C.INDEX_UNSET) {
+            p.seekTo(previousIndex, 0L)
+            p.play()
+            call.resolve(JSObject().put("skipped", true).put("index", previousIndex))
+        } else {
+            p.seekTo(0L)
+            p.play()
+            call.resolve(JSObject().put("skipped", false).put("index", p.currentMediaItemIndex))
+        }
+    }
+
+    @PluginMethod fun skipNextTrack(call: PluginCall) = withController(call) { p ->
+        val nextIndex = p.nextMediaItemIndex
+        if (nextIndex != C.INDEX_UNSET) {
+            p.seekTo(nextIndex, 0L)
+            p.play()
+            call.resolve(JSObject().put("skipped", true).put("index", nextIndex))
+        } else {
+            call.resolve(JSObject().put("skipped", false).put("index", p.currentMediaItemIndex))
+        }
+    }
+
     @PluginMethod fun setRepeatOne(call: PluginCall) = withController(call) { p ->
         val enabled = call.getBoolean("enabled", false) ?: false
         p.repeatMode = if (enabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
