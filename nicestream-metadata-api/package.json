@@ -1,0 +1,14 @@
+{
+  "name": "nicestream-metadata-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gemini + Google Search song metadata discovery API for NiceStream",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
