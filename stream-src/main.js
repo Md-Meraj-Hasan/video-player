@@ -15,8 +15,123 @@ window.addEventListener('message',event=>{
 });
 function updatePlayer(t){$('#trackTitle').textContent=t.title;$('#artist').textContent=t.artist+' · '+t.source;$('#cover').src=t.art||fallbackArt;$('#player').hidden=false}
 async function togglePlayback(){try{if(nativeMode){if(nativePlaying)await nativeRequest('pause');else await nativeRequest('resume')}else if(audio.paused)await audio.play();else audio.pause()}catch(e){setStatus('Playback control failed: '+e.message)}}
-async function audiusSearch(q){let host='https://api.audius.co';try{const h=await fetch(host).then(r=>r.json());if(h.data?.length)host=h.data[0]}catch{}const u=new URL(host+'/v1/tracks/search');u.searchParams.set('query',q||'hindi urdu ghazal sufi indie');u.searchParams.set('app_name','NiceStream');u.searchParams.set('limit','25');const d=await fetch(u).then(r=>r.json());return(d.data||[]).filter(x=>x.id&&x.title&&x.is_streamable!==false).map(x=>({id:'a:'+x.id,title:x.title,artist:x.user?.name||x.user?.handle||'Independent Artist',art:x.artwork?.['480x480']||x.artwork?.['150x150']||'',duration:x.duration||0,source:'Audius',url:host+'/v1/tracks/'+encodeURIComponent(x.id)+'/stream?app_name=NiceStream'}))}
-async function archiveSearch(q){const u=new URL('https://archive.org/advancedsearch.php');u.searchParams.set('q','mediatype:(audio)'+(q?' AND ('+q.replace(/["():]/g,' ') +')':' AND (ghazal OR sufi OR qawwali OR hindustani)'));u.searchParams.append('fl[]','identifier');u.searchParams.append('fl[]','title');u.searchParams.append('fl[]','creator');u.searchParams.set('rows','18');u.searchParams.set('page','1');u.searchParams.set('output','json');const d=await fetch(u).then(r=>r.json());const docs=d.response?.docs||[];return (await Promise.all(docs.slice(0,12).map(async x=>{try{const m=await fetch('https://archive.org/metadata/'+encodeURIComponent(x.identifier)).then(r=>r.json());const f=(m.files||[]).find(y=>/\.(mp3|ogg|m4a)$/i.test(y.name||'')&&!String(y.name).includes('_64kb'));if(!f)return null;return{id:'ia:'+x.identifier+':'+f.name,title:(f.title||x.title||f.name).replace(/\.(mp3|ogg|m4a)$/i,''),artist:Array.isArray(x.creator)?x.creator.join(', '):(x.creator||'Archival Collection'),art:'',duration:Number(f.length)||0,source:'Internet Archive',url:'https://archive.org/download/'+encodeURIComponent(x.identifier)+'/'+f.name.split('/').map(encodeURIComponent).join('/')};}catch{return null}}))).filter(Boolean)}
+const SEARCH_PAGE_SIZE=30;
+const searchState={query:'',source:'all',audiusOffset:0,archivePage:1,hasMoreAudius:false,hasMoreArchive:false,loadingMore:false};
+let audiusHostPromise;
+async function fetchJSON(url,timeoutMs=18000){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+ try{const response=await fetch(url,{signal:controller.signal,headers:{Accept:'application/json'}});if(!response.ok)throw new Error('HTTP '+response.status);return await response.json()}
+ finally{clearTimeout(timer)}
+}
+async function getAudiusHost(){
+ if(!audiusHostPromise)audiusHostPromise=(async()=>{try{const d=await fetchJSON('https://api.audius.co');return d.data?.[0]||'https://discoveryprovider.audius.co'}catch{return 'https://discoveryprovider.audius.co'}})();
+ return audiusHostPromise;
+}
+function queryVariants(q){
+ const clean=String(q||'').trim().replace(/\s+/g,' ');
+ if(!clean)return ['hindi urdu ghazal sufi qawwali','indian pakistani music'];
+ const noPunctuation=clean.replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
+ const words=noPunctuation.split(' ').filter(Boolean);
+ const variants=[clean];
+ if(noPunctuation&&noPunctuation.toLowerCase()!==clean.toLowerCase())variants.push(noPunctuation);
+ if(words.length>2)variants.push(words.slice(0,Math.min(4,words.length)).join(' '));
+ return [...new Set(variants)].slice(0,3);
+}
+function mapAudiusTrack(x,host){
+ if(!x?.id||!x.title||x.is_streamable===false)return null;
+ return{id:'a:'+x.id,title:x.title,artist:x.user?.name||x.user?.handle||'Independent Artist',album:x.album?.name||x.release_name||'',art:x.artwork?.['480x480']||x.artwork?.['150x150']||'',duration:x.duration||0,source:'Audius',url:host+'/v1/tracks/'+encodeURIComponent(x.id)+'/stream?app_name=NiceStream'};
+}
+async function audiusSearchPage(q,offset){
+ const host=await getAudiusHost(),variants=queryVariants(q);
+ const pages=await Promise.allSettled(variants.map(async term=>{
+  const u=new URL(host+'/v1/tracks/search');u.searchParams.set('query',term);u.searchParams.set('app_name','NiceStream');u.searchParams.set('limit',String(SEARCH_PAGE_SIZE));u.searchParams.set('offset',String(offset));u.searchParams.set('sort_method','relevant');
+  const d=await fetchJSON(u.href);return(d.data||[]).map(x=>mapAudiusTrack(x,host)).filter(Boolean);
+ }));
+ const ok=pages.filter(x=>x.status==='fulfilled').flatMap(x=>x.value);
+ if(!ok.length&&pages.every(x=>x.status==='rejected'))throw pages[0].reason;
+ return{items:ok,hasMore:pages.some(x=>x.status==='fulfilled'&&x.value.length===SEARCH_PAGE_SIZE)};
+}
+function archiveQuery(term){
+ const phrase=String(term||'').replace(/\\/g,' ').replace(/"/g,' ').replace(/[{}[\]^~*?:!()]/g,' ').replace(/\s+/g,' ').trim();
+ if(!phrase)return'mediatype:audio AND (subject:ghazal OR subject:qawwali OR subject:sufi OR subject:hindustani)';
+ const safe='"'+phrase.replace(/"/g,'')+'"';
+ return'mediatype:audio AND (title:'+safe+' OR creator:'+safe+' OR subject:'+safe+' OR description:'+safe+')';
+}
+async function mapArchiveItem(doc){
+ try{
+  const meta=await fetchJSON('https://archive.org/metadata/'+encodeURIComponent(doc.identifier),22000);
+  const files=(meta.files||[]).filter(f=>/\.(mp3|ogg|m4a|flac|opus|wav|aac)$/i.test(f.name||'')&&!String(f.name).includes('_64kb')&&!String(f.name).includes('__ia_thumb'));
+  return files.slice(0,12).map(f=>({
+   id:'ia:'+doc.identifier+':'+f.name,
+   title:String(f.title||f.name||doc.title||'Audio track').replace(/\.(mp3|ogg|m4a|flac|opus|wav|aac)$/i,''),
+   artist:Array.isArray(doc.creator)?doc.creator.join(', '):(doc.creator||meta.metadata?.creator||'Internet Archive'),
+   album:doc.title||meta.metadata?.title||'',
+   art:'',
+   duration:Number(f.length)||0,
+   source:'Internet Archive',
+   url:'https://archive.org/download/'+encodeURIComponent(doc.identifier)+'/'+String(f.name).split('/').map(encodeURIComponent).join('/')
+  }));
+ }catch(error){return[]}
+}
+async function archiveSearchPage(q,page){
+ const variants=queryVariants(q),queries=[...new Set(variants.map(archiveQuery))];
+ const searches=await Promise.allSettled(queries.map(async query=>{
+  const u=new URL('https://archive.org/advancedsearch.php');u.searchParams.set('q',query);
+  ['identifier','title','creator','date','year'].forEach(field=>u.searchParams.append('fl[]',field));
+  u.searchParams.set('rows',String(SEARCH_PAGE_SIZE));u.searchParams.set('page',String(page));u.searchParams.set('output','json');u.searchParams.set('sort[]','downloads desc');
+  const d=await fetchJSON(u.href,22000);return{docs:d.response?.docs||[],numFound:Number(d.response?.numFound)||0};
+ }));
+ const successful=searches.filter(x=>x.status==='fulfilled').map(x=>x.value);
+ if(!successful.length)throw searches[0].reason;
+ const docs=[...new Map(successful.flatMap(x=>x.docs).map(x=>[x.identifier,x])).values()];
+ const results=[];
+ for(let i=0;i<docs.length;i+=5){
+  const batch=await Promise.all(docs.slice(i,i+5).map(mapArchiveItem));results.push(...batch.flat());
+ }
+ return{items:results,hasMore:successful.some(x=>x.docs.length===SEARCH_PAGE_SIZE&&page*SEARCH_PAGE_SIZE<x.numFound)};
+}
+function mergeTracks(existing,incoming){
+ const seen=new Set(existing.map(x=>x.id));
+ return existing.concat(incoming.filter(x=>!seen.has(x.id)&&seen.add(x.id)));
+}
+async function search(){
+ const id=++request,q=$('#query').value.trim(),source=$('#source').value;
+ searchState.query=q;searchState.source=source;searchState.audiusOffset=0;searchState.archivePage=1;searchState.hasMoreAudius=false;searchState.hasMoreArchive=false;
+ $('#resultTitle').textContent=q?'Results for “'+q+'”':'Discover music';setStatus('Searching all available sources…');$('#results').replaceChildren();$('#loadMore').hidden=true;
+ const jobs=[];
+ if(source==='all'||source==='audius')jobs.push(['Audius',audiusSearchPage(q,0)]);
+ if(source==='all'||source==='archive')jobs.push(['Internet Archive',archiveSearchPage(q,1)]);
+ const settled=await Promise.allSettled(jobs.map(x=>x[1]));
+ if(id!==request)return;
+ items=[];let successes=0,failures=[];
+ settled.forEach((result,index)=>{
+  if(result.status==='fulfilled'){
+   successes++;items=mergeTracks(items,result.value.items);
+   if(jobs[index][0]==='Audius'){searchState.audiusOffset=SEARCH_PAGE_SIZE;searchState.hasMoreAudius=result.value.hasMore}
+   if(jobs[index][0]==='Internet Archive'){searchState.archivePage=1;searchState.hasMoreArchive=result.value.hasMore}
+  }else failures.push(jobs[index][0]);
+ });
+ render();$('#loadMore').hidden=!(searchState.hasMoreAudius||searchState.hasMoreArchive);
+ if(items.length)setStatus(items.length+' tracks found'+(failures.length?' · '+failures.join(', ')+' unavailable':''));
+ else setStatus(successes?'No playable tracks found. Try a shorter title, artist name or album.':'Music sources unavailable: '+failures.join(', ')+'. Check internet and retry.');
+}
+async function loadMore(){
+ if(searchState.loadingMore)return;searchState.loadingMore=true;$('#loadMore').disabled=true;$('#loadMore').textContent='Loading…';
+ const jobs=[];
+ if((searchState.source==='all'||searchState.source==='audius')&&searchState.hasMoreAudius)jobs.push(['Audius',audiusSearchPage(searchState.query,searchState.audiusOffset)]);
+ if((searchState.source==='all'||searchState.source==='archive')&&searchState.hasMoreArchive)jobs.push(['Internet Archive',archiveSearchPage(searchState.query,searchState.archivePage+1)]);
+ const settled=await Promise.allSettled(jobs.map(x=>x[1]));let added=0,failed=[];
+ settled.forEach((result,index)=>{
+  if(result.status==='fulfilled'){
+   const before=items.length;items=mergeTracks(items,result.value.items);added+=items.length-before;
+   if(jobs[index][0]==='Audius'){searchState.audiusOffset+=SEARCH_PAGE_SIZE;searchState.hasMoreAudius=result.value.hasMore}
+   if(jobs[index][0]==='Internet Archive'){searchState.archivePage++;searchState.hasMoreArchive=result.value.hasMore}
+  }else failed.push(jobs[index][0]);
+ });
+ render();searchState.loadingMore=false;$('#loadMore').disabled=false;$('#loadMore').textContent='Load more songs';
+ $('#loadMore').hidden=!(searchState.hasMoreAudius||searchState.hasMoreArchive);
+ setStatus(items.length+' tracks found · '+added+' more added'+(failed.length?' · '+failed.join(', ')+' failed':'')+(added===0&&!failed.length?' · No additional matches on this page':''));
+}
 function render(){const box=$('#results');box.replaceChildren();for(const t of items){const row=document.createElement('article');row.className='track';const img=document.createElement('img');img.src=t.art||fallbackArt;img.alt='';img.onerror=()=>img.src=fallbackArt;const info=document.createElement('div');info.className='track-info';const title=document.createElement('b');title.textContent=t.title;const sub=document.createElement('small');sub.textContent=t.artist+' · '+t.source+(t.duration?' · '+duration(t.duration):'');info.append(title,sub);const play=document.createElement('button');play.textContent='▶';play.setAttribute('aria-label','Play '+t.title);play.onclick=()=>playTrack(t);row.append(img,info,play);box.append(row)}}
 async function playTrack(t){currentIndex=items.findIndex(x=>x.id===t.id);updatePlayer(t);$('#player').scrollIntoView({block:'nearest'});if('mediaSession'in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:'Nice Stream · '+t.source,artwork:t.art?[{src:t.art}]:[]});}try{await nativeRequest('setQueue',{items:items.map(x=>({id:x.id,uri:x.url,title:x.title,artist:x.artist})),startIndex:Math.max(0,currentIndex)});nativeMode=true;nativePlaying=true;$('#nativeToggle').textContent='Ⅱ';audio.pause();audio.hidden=true;if('mediaSession'in navigator)navigator.mediaSession.playbackState='playing';}catch(e){nativeMode=false;audio.hidden=false;audio.src=t.url;audio.play().catch(()=>setStatus('Playback could not start. Tap Play again or try another result.'));if('mediaSession'in navigator)navigator.mediaSession.playbackState='playing';}} 
 async function skipTrack(delta){if(!items.length)return;const next=(Math.max(0,currentIndex)+delta+items.length)%items.length;if(nativeMode){try{await nativeRequest('playAt',{index:next});currentIndex=next;updatePlayer(items[next]);}catch(e){setStatus('Could not skip track: '+e.message)}}else playTrack(items[next]);}
