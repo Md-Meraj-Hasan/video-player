@@ -51,6 +51,7 @@ import {
   saveTheme,
 } from './libraryStorage';
 import {
+  cleanTrackTitle,
   containsRtlText,
   DISCOVERY_TAGS,
   DiscoveryTag,
@@ -1206,33 +1207,16 @@ export default function NiceStreamApp() {
                       <div className="min-w-0 flex-1">
                         <p
                           dir={rtlTitle ? 'rtl' : 'ltr'}
-                          className={`text-[15px] font-semibold truncate ${
+                          className={`text-[15px] font-semibold leading-snug line-clamp-2 break-words ${
                             active ? 'text-[#ff4d5a]' : ''
                           }`}
                         >
-                          {track.title}
-                        </p>
-                        <p
-                          dir={rtlArtist ? 'rtl' : 'ltr'}
-                          className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5"
-                        >
-                          {sourceLabel(track.source)} · {track.artist}
-                          {track.cachedSizeBytes ? ` · ${formatBytes(track.cachedSizeBytes)}` : ''}
+                          {cleanTrackTitle(track.title)}
                         </p>
                       </div>
                     </button>
 
-                    <span
-                      className={`inline-flex px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold rounded border shrink-0 font-mono tabular-nums ${qualityColorClass(
-                        track.quality
-                      )}`}
-                    >
-                      {qualityBadge(track.quality, track.bitrateKbps)}
-                    </span>
 
-                    <span className="text-[11px] sm:text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 w-10 sm:w-11 text-right shrink-0">
-                      {formatDuration(track.durationSeconds)}
-                    </span>
 
                     {!phonePreview && (
                       <>
@@ -1512,7 +1496,7 @@ export default function NiceStreamApp() {
                     dir={containsRtlText(currentTrack.title) ? 'rtl' : 'ltr'}
                     className="text-sm font-semibold truncate"
                   >
-                    {currentTrack.title} · {qualityBadge(currentTrack.quality, currentTrack.bitrateKbps)}
+                    {cleanTrackTitle(currentTrack.title)}
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                     {currentTrack.artist}
