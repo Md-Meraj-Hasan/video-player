@@ -129,7 +129,7 @@ async function discoverSongMetadata(query) {
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         tools: [{ googleSearch: {} }],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 700 },
+        generationConfig: { temperature: 0.1, maxOutputTokens: 1400, responseMimeType: 'application/json' },
       }),
       signal: AbortSignal.timeout(20_000),
     }
@@ -202,7 +202,11 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, result, origin);
   } catch (error) {
     const status = Number(error?.status) || 502;
-    return sendJson(res, status, { error: status >= 500 ? 'Song metadata discovery is temporarily unavailable' : error.message }, origin);
+    console.error('[NiceStream metadata] request failed:', error?.message || error);
+    return sendJson(res, status, {
+      error: status >= 500 ? String(error?.message || 'Song metadata discovery failed').slice(0, 240) : error.message,
+      code: status === 429 ? 'RATE_LIMITED' : status === 503 ? 'NOT_CONFIGURED' : 'METADATA_DISCOVERY_FAILED',
+    }, origin);
   }
 });
 
