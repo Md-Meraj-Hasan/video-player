@@ -351,19 +351,36 @@ async function readYouTubeDetails(videoUrl) {
   const videoId = extractYouTubeVideoId(videoUrl);
   if (!videoId) throw new Error("Unsupported YouTube video link.");
 
-  // Use the Android profile first. Once a client returns progressive MP4
-  // formats, show the result immediately instead of waiting for slower
-  // fallback profiles (iOS and WEB) on every normal link.
-  const clientAttempts = ["ANDROID", "ANDROID_VR", "MWEB", "TV", "TV_EMBEDDED", "WEB_EMBEDDED", "WEB", "iOS"]; // broaden fallback profiles when YouTube blocks or changes one client
+  // YouTube changes which InnerTube clients expose downloadable formats.
+  // Avoid ANDROID_VR (recently blocked for media delivery) and TV_EMBEDDED
+  // (known to return unplayable responses); try independent supported clients.
+  const clientAttempts = ["WEB", "iOS", "TV", "TV_SIMPLY", "ANDROID", "WEB_EMBEDDED"];
   let lastError = null;
   let bestInfo = null;
   const formatsByKey = new Map();
+  const clientDiagnostics = [];
   let totalDecipherFailures = 0;
 
   for (const clientType of clientAttempts) {
     try {
-      const youtube = await getYouTubeClient(clientType);
-      const info = await youtube.getBasicInfo(videoId);
+      let youtube;
+      let info;
+      let clientError = null;
+      // A transient YouTube 5xx/rate-limit/session failure should not poison
+      // the rest of the client fallback chain.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          youtube = await getYouTubeClient(clientType);
+          info = await youtube.getBasicInfo(videoId);
+          clientError = null;
+          break;
+        } catch (error) {
+          clientError = error;
+          youtubeClients.delete(clientType);
+          if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 350));
+        }
+      }
+      if (clientError || !info || !youtube) throw clientError || new Error("No video information returned");
       const rawFormats = info.streaming_data?.formats || [];
       // Keep direct URLs on the fast path. Only decipher formats that genuinely
       // require signature resolution, and resolve those independently in parallel.
@@ -394,33 +411,34 @@ async function readYouTubeDetails(videoUrl) {
       const decipherFailures = candidates.length - formats.length;
       formats.sort((a, b) => b.height - a.height);
       totalDecipherFailures += decipherFailures;
+      clientDiagnostics.push({ client: clientType, raw: rawFormats.length, progressiveMp4: candidates.length, usable: formats.length, decipherFailures });
 
-      if (formats.length) {
-        if (!bestInfo) bestInfo = { info, clientType };
-        // Quick start: the first client with progressive MP4 is sufficient.
-        // Avoid serial WEB/iOS metadata requests before opening the chooser.
-        for (const item of formats) {
-          const key = String(item.height || 0) + "|" + item.mimeType;
-          const existing = formatsByKey.get(key);
-          if (!existing || (item.filesize || 0) > (existing.filesize || 0)) formatsByKey.set(key, item);
-        }
-        break;
-      }
-
-      // Keep the first successful metadata response for a useful error
-      // when the video has no compatible progressive MP4 stream.
       if (!bestInfo) bestInfo = { info, clientType };
+      // Do not stop at the first low-quality client. Merge formats across
+      // clients so the chooser can offer the best compatible progressive MP4.
+      for (const item of formats) {
+        const key = String(item.height || 0) + "|" + item.mimeType;
+        const existing = formatsByKey.get(key);
+        if (!existing || (item.filesize || 0) > (existing.filesize || 0)) formatsByKey.set(key, item);
+      }
+      if (formats.some(item => item.height >= 1080)) break;
     } catch (error) {
       lastError = error;
+      clientDiagnostics.push({ client: clientType, error: String(error?.message || error).slice(0, 220) });
     }
   }
 
   if (!bestInfo) {
-    if (lastError) throw new Error("YouTube stream extraction failed: " + (lastError.message || "network or video unavailable"));
-    throw new Error("YouTube returned no playable MP4 stream for this video.");
+    const details = clientDiagnostics.map(item => item.client + ": " + (item.error || "no response")).join(" | ");
+    if (lastError) throw new Error("YouTube details could not be read. " + (details || lastError.message || "Check network or video availability."));
+    throw new Error("YouTube did not return video details. " + details);
   }
 
   const bestFormats = Array.from(formatsByKey.values()).sort((a, b) => b.height - a.height);
+  if (!bestFormats.length) {
+    const summary = clientDiagnostics.map(item => item.client + " " + (item.raw ?? 0) + " formats/" + (item.usable ?? 0) + " usable MP4").join("; ");
+    throw new Error("YouTube details loaded, but no downloadable combined MP4 was provided. " + (summary || "The video may require sign-in, age verification, or separate audio/video streams."));
+  }
   const basic = bestInfo.info.basic_info || {};
   const thumbnails = basic.thumbnail || [];
   return {
@@ -431,6 +449,7 @@ async function readYouTubeDetails(videoUrl) {
     duration: Number(basic.duration) || 0,
     formats: bestFormats,
     decipherFailures: totalDecipherFailures,
+    clientDiagnostics,
     sourceClient: bestInfo.clientType,
     downloadable: bestFormats.length > 0
   };
