@@ -247,7 +247,7 @@ export default function NiceStreamApp() {
     const effectiveTag =
       selectedTag === 'All' ? undefined : selectedTag;
 
-    const effectiveQuery = debouncedQuery || effectiveTag || '';
+    const effectiveQuery = debouncedQuery;
     const onProgress = (msg: string) => {
       if (myReqId === requestIdRef.current && !controller.signal.aborted) {
         setScanProgress(msg);
