@@ -42,7 +42,7 @@ export function subscribeNativePlayerEvents(callback: (eventName: string, data: 
   return () => window.removeEventListener('message', listener);
 }
 
-import { qualityBadge, sourceLabel, Track } from './types';
+import { cleanTrackTitle, qualityBadge, sourceLabel, Track } from './types';
 
 interface NativeAudioBridge {
   updateMetadata?: (payload: {
@@ -100,7 +100,7 @@ export function syncMediaMetadata(
 
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: track.title,
+        title: cleanTrackTitle(track.title),
         artist: track.artist || 'NiceStream',
         album: `${sourceLabel(track.source)} · MP3 ${qualityBadge(track.quality, track.bitrateKbps)}`,
         artwork: artworkList,
@@ -119,7 +119,7 @@ export function syncMediaMetadata(
   const nativeBridge = getNativeBridge();
   if (nativeBridge && track) {
     void nativeBridge.updateMetadata?.({
-      title: track.title,
+      title: cleanTrackTitle(track.title),
       artist: track.artist || 'NiceStream',
       album: `${sourceLabel(track.source)} · MP3 ${qualityBadge(track.quality, track.bitrateKbps)}`,
       artworkUrl: track.artworkUrl,
