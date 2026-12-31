@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: nicestream-song-metadata
+    runtime: node
+    rootDir: nicestream-metadata-api
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash
+      - key: ALLOWED_ORIGINS
+        value: capacitor://localhost,http://localhost,https://localhost,http://localhost:5173,http://127.0.0.1:5173
