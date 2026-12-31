@@ -28,7 +28,9 @@ const videoFrameBridge = document.getElementById('videoPlayerFrame');
 const VideoPermissionBridge = registerPlugin('MediaPermission');
 const VideoScannerBridge = registerPlugin('MediaLibraryScanner');
 const YtDlpBridge = registerPlugin('YtDlp');
-const downloaderFrame = document.getElementById('downloadCenterFrame');\nconst streamMusicFrame = document.getElementById('streamMusicFrame');\ndocument.getElementById('streamModeBtn')?.addEventListener('click', () => page('streamMusic'));
+const downloaderFrame = document.getElementById('downloadCenterFrame');
+const streamMusicFrame = document.getElementById('streamMusicFrame');
+document.getElementById('streamModeBtn')?.addEventListener('click', () => page('streamMusic'));
 YtDlpBridge.addListener('downloadProgress', event => {
   downloaderFrame?.contentWindow?.postMessage({ type: 'nice-downloader-native-event', eventName: 'downloadProgress', data: event }, '*');
 }).catch(error => console.warn('Downloader progress bridge unavailable', error));
@@ -37,7 +39,8 @@ const downloaderActions = new Set([
   'startBackgroundPlaylist','updateBackgroundPlaylist','stopBackgroundPlaylist','getPlaylistCancelState','cancelDownload','listDownloadedVideos'
 ]);
 window.addEventListener('message', async event => {
-  if (streamMusicFrame && event.source === streamMusicFrame.contentWindow && event.data?.type === 'nice-stream-switch-home') { page('home'); return; }\n  if (!downloaderFrame || event.source !== downloaderFrame.contentWindow) return;
+  if (streamMusicFrame && event.source === streamMusicFrame.contentWindow && event.data?.type === 'nice-stream-switch-home') { page('home'); return; }
+  if (!downloaderFrame || event.source !== downloaderFrame.contentWindow) return;
   const message = event.data;
   if (message?.type === 'nice-downloader-switch-home') { page('home'); return; }
   if (!message || message.bridge !== 'nice-downloader-native' || !message.requestId || !downloaderActions.has(message.action)) return;
