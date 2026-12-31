@@ -483,6 +483,7 @@ async function readYouTubeDetails(videoUrl) {
     thumbnail: thumbnails.length ? thumbnails[thumbnails.length - 1].url : "",
     duration: Number(basic.duration) || 0,
     formats: bestFormats,
+    adaptiveFormats: bestAdaptiveFormats,
     decipherFailures: totalDecipherFailures,
     clientDiagnostics,
     sourceClient: bestInfo.clientType,
@@ -1019,10 +1020,13 @@ function showFormatChoices(info) {
   });
   activeFormat = videos[0] || null;
   selectedFormat = videos.length ? "video:0" : "";
-  if (!videos.length) {
+  const adaptiveCount = Array.isArray(info.adaptiveFormats) ? info.adaptiveFormats.length : 0;
+  if (!videos.length || adaptiveCount) {
     const notice = document.createElement("div");
     notice.className = "format-unavailable";
-    notice.textContent = "Only combined MP4 streams (video + audio in one file) are listed. YouTube often provides 480p/720p/1080p as separate video and audio streams; this downloader does not merge those streams yet, so they cannot be offered as a single MP4 format.";
+    notice.textContent = adaptiveCount
+      ? adaptiveCount + " separate video/audio MP4 quality option(s) detected. Adaptive stream merging is the remaining download step; only combined MP4 formats are currently selectable."
+      : "Only combined MP4 streams (video + audio in one file) are currently selectable. Separate video/audio streams need merging support.";
     list.append(notice);
   }
   $("#formatStart").disabled = videos.length === 0;
