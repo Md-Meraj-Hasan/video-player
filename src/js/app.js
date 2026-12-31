@@ -93,7 +93,7 @@ try {
   }).catch(() => {});
 } catch (_) {}
 const audio=$('#audio');const NativePlayer=registerPlugin('MerajMediaPlayer');
-const streamNativeActions=new Set(['setQueue','playAt','pause','resume','getState','seekTo','setRepeatOne','setPlaybackSpeed','setEqualizerPreset']);
+const streamNativeActions=new Set(['setQueue','playAt','pause','resume','getState','seekTo','setRepeatOne','setPlaybackSpeed','setEqualizerPreset','setVolume','setVolumeBoost','setStereoWidth']);
 window.addEventListener('message',async event=>{
   if(!streamMusicFrame||event.source!==streamMusicFrame.contentWindow)return;
   const message=event.data;
