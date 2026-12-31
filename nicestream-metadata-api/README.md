@@ -18,4 +18,4 @@ npm start
 - `GET /health`
 - `POST /api/song-metadata` with JSON `{"query":"vaada hai ye"}`
 
-The response includes metadata query variants and Google Search grounding sources. The API key is never sent to the APK.
+The response includes metadata query variants and Google Search grounding sources. The API key is never sent to the APK.\n\n## APK integration\n\nAfter deploying the Render service, add a GitHub Actions repository secret named `VITE_NICESTREAM_METADATA_API_URL` with the service's base URL (for example, `https://your-service.onrender.com`). The APK workflow injects this URL at build time. If the secret is absent or the service is unavailable, NiceStream automatically keeps using its existing Audius and Internet Archive search.
