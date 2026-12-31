@@ -211,6 +211,24 @@ export async function searchAudiusTracksDeep(
     queryBatch = ['evergreen bollywood', 'kishore kumar', 'lata mangeshkar', 'mohammed rafi', 'kumar sanu', 'old hindi'];
   } else if (lowerEffective === 'pakistani ghazal' || lowerEffective === 'urdu ghazal') {
     queryBatch = ['mehdi hassan', 'ghulam ali', 'farida khanum', 'urdu ghazal'];
+  } else if (lowerEffective === 'movie') {
+    queryBatch = ['indian movie songs', 'bollywood soundtrack', 'hindi film songs', 'tamil movie songs', 'telugu movie songs', 'malayalam movie songs', 'kannada movie songs', 'punjabi movie songs'];
+  } else if (lowerEffective === 'album') {
+    queryBatch = ['indian music album', 'bollywood album', 'hindi album songs'];
+  } else if (lowerEffective === 'popular') {
+    queryBatch = ['popular indian songs', 'bollywood hits', 'popular hindi songs'];
+  } else if (lowerEffective === 'hits everygreen') {
+    queryBatch = ['evergreen bollywood', 'kishore kumar', 'lata mangeshkar', 'mohammed rafi', 'kumar sanu'];
+  } else if (lowerEffective === 'best90s') {
+    queryBatch = ['90s bollywood hits', '90s hindi songs', '1990s indian songs'];
+  } else if (lowerEffective === 'best20s') {
+    queryBatch = ['2000s bollywood songs', '2010s hindi songs', '2020s indian songs'];
+  } else if (lowerEffective === 'instruments') {
+    queryBatch = ['indian instrumental', 'bollywood instrumental', 'indian classical instrumental'];
+  } else if (lowerEffective === 'gazal') {
+    queryBatch = ['ghazal', 'urdu ghazal', 'mehdi hassan', 'jagjit singh'];
+  } else if (lowerEffective === 'hindi' || lowerEffective === 'urdu') {
+    queryBatch = [`${lowerEffective} songs`, `${lowerEffective} music`];
   } else if (lowerEffective === 'ghazal') {
     queryBatch = ['urdu ghazal', 'jagjit singh', 'mehdi hassan', 'ghulam ali'];
   } else if (normalizedQ) {
