@@ -97,6 +97,9 @@ jobs:
           java-version: "21"
           cache: gradle
 
+      - name: Validate NiceStream metadata backend syntax
+        run: node --check nicestream-metadata-api/index.js
+
       - name: Install web dependencies
         run: npm install --no-audit --no-fund
 
