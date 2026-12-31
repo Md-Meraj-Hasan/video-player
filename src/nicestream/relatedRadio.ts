@@ -4,6 +4,7 @@ import {
   cleanTrackTitle,
   compactAlphaNum,
   expandSearchTerms,
+  isNonOriginalVersion,
   Track,
 } from './types';
 
@@ -131,7 +132,11 @@ export async function fetchRelatedTracks(
 
   const results: Track[] = [];
   const pushUnique = (list: Track[]) => {
-    for (const t of list) {
+    // Keep original recordings ahead of feat/remix/cover/alternate edits in Up Next.
+    const prioritized = [...list].sort(
+      (a, b) => Number(isNonOriginalVersion(a)) - Number(isNonOriginalVersion(b))
+    );
+    for (const t of prioritized) {
       if (isDuplicateOfSeedOrSearch(t)) continue;
       seenIds.add(t.id);
       seenUrls.add(t.streamUrl);
