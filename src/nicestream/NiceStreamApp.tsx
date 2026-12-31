@@ -618,6 +618,18 @@ export default function NiceStreamApp() {
 
   const skipNext = useCallback(() => {
     if (queue.length === 0) return;
+    if (nativePlaybackRef.current) {
+      void requestNativePlayer('skipNextTrack').then((result) => {
+        const state = result as { index?: number; skipped?: boolean };
+        const nextIndex = Number(state.index);
+        if (state.skipped && Number.isInteger(nextIndex) && nextIndex >= 0 && nextIndex < queue.length) {
+          setCurrentIndex(nextIndex);
+          setPositionSec(0);
+          setDurationSec(queue[nextIndex].durationSeconds || 0);
+        }
+      }).catch(() => showNotice('Could not skip to the next song.'));
+      return;
+    }
     if (
       evergreenRadioRef.current &&
       hasMoreResults &&
@@ -700,8 +712,24 @@ export default function NiceStreamApp() {
 
   const skipPrev = useCallback(() => {
     if (queue.length === 0) return;
-    if ((nativePlaybackRef.current && positionSec > 3) || (audioRef.current && audioRef.current.currentTime > 3)) {
-      if (nativePlaybackRef.current) void requestNativePlayer('seekTo', { positionMs: 0 });
+    if (nativePlaybackRef.current) {
+      if (positionSec > 3) {
+        void requestNativePlayer('seekTo', { positionMs: 0 });
+        setPositionSec(0);
+        return;
+      }
+      void requestNativePlayer('skipPreviousTrack').then((result) => {
+        const state = result as { index?: number; skipped?: boolean };
+        const previousIndex = Number(state.index);
+        if (Number.isInteger(previousIndex) && previousIndex >= 0 && previousIndex < queue.length) {
+          setCurrentIndex(previousIndex);
+          setPositionSec(0);
+          setDurationSec(queue[previousIndex].durationSeconds || 0);
+        }
+      }).catch(() => showNotice('Could not skip to the previous song.'));
+      return;
+    }
+    if (audioRef.current && audioRef.current.currentTime > 3) {
       audioRef.current.currentTime = 0;
       setPositionSec(0);
       return;
@@ -711,7 +739,7 @@ export default function NiceStreamApp() {
       setCurrentIndex(prevIdx);
       void loadAndPlayAt(queue, prevIdx);
     }
-  }, [queue, currentIndex, loadAndPlayAt, positionSec]);
+  }, [queue, currentIndex, loadAndPlayAt, positionSec, showNotice]);
 
   const togglePlayPause = useCallback(() => {
     const audio = audioRef.current;
