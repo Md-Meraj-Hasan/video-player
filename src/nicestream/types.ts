@@ -37,20 +37,18 @@ export interface Playlist {
 
 export const DISCOVERY_TAGS = [
   'All',
-  'Evergreen',
-  'Pakistani Ghazal',
-  'Ghazal',
-  'Qawwali',
-  'Sufi',
-  'Bollywood',
   'Hindi',
   'Urdu',
-  'Punjabi',
-  'Classical',
-  '320k',
-  'Indie',
-  'Archive',
-  'Instrumental',
+  'Album',
+  'Movie',
+  'Gazal',
+  'Qawwali',
+  'Sufi',
+  'popular',
+  'hits everygreen',
+  'best90s',
+  'best20s',
+  'instruments',
 ] as const;
 
 export type DiscoveryTag = (typeof DISCOVERY_TAGS)[number];
