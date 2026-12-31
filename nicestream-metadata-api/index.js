@@ -1,8 +1,10 @@
 import http from 'node:http';
 
 const PORT = Number(process.env.PORT || 10000);
-const API_KEY = process.env.GEMINI_API_KEY || '';
-const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
+const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-5.4';
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
 const ALLOWED_ORIGINS = new Set(
   (process.env.ALLOWED_ORIGINS || 'capacitor://localhost,http://localhost,https://localhost,http://localhost:5173,http://127.0.0.1:5173')
     .split(',')
@@ -71,7 +73,7 @@ function parseMetadata(text, originalQuery) {
   const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('Gemini returned no structured metadata');
+  if (start < 0 || end <= start) throw new Error('AI provider returned no structured song metadata');
   const parsed = JSON.parse(cleaned.slice(start, end + 1));
   const candidates = Array.isArray(parsed.candidates) ? parsed.candidates : [];
   const queries = [...new Set([
@@ -99,19 +101,10 @@ function parseMetadata(text, originalQuery) {
   };
 }
 
-async function discoverSongMetadata(query) {
-  const cacheKey = query.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
-  const cached = metadataCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.value;
-  if (!API_KEY) {
-    const error = new Error('Gemini API is not configured on the metadata server');
-    error.status = 503;
-    throw error;
-  }
-
-  const prompt = [
+function buildSongPrompt(query) {
+  return [
     'Identify the most likely real song(s) represented by the user search phrase.',
-    'Use Google Search to verify spelling and identify the canonical song title, singer/artist, and album or film when possible.',
+    'Use web search to verify spelling and identify the canonical song title, singer/artist, and album or film when possible.',
     'The query may be Roman Hindi, Roman Urdu, Hindi, Urdu, a partial lyric, misspelled, or phonetic.',
     'Do not invent details. If ambiguous, return up to 3 plausible candidates with lower confidence.',
     'Return ONLY valid JSON with this exact shape:',
@@ -119,15 +112,75 @@ async function discoverSongMetadata(query) {
     'Keep titles in their commonly indexed script/spelling and include Roman spelling aliases when useful.',
     'Never return audio files, stream URLs, download links, or lyrics.',
     'User search phrase: ' + JSON.stringify(query),
-  ].join('\n');
+  ].join('\\n');
+}
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent?key=${encodeURIComponent(API_KEY)}`;
-  const requestGemini = async (useSearch) => {
+function getOpenAIText(payload) {
+  if (typeof payload?.output_text === 'string') return payload.output_text.trim();
+  return (payload?.output || [])
+    .filter((item) => item?.type === 'message')
+    .flatMap((item) => item?.content || [])
+    .filter((item) => item?.type === 'output_text')
+    .map((item) => item.text || '')
+    .join('\\n').trim();
+}
+
+function getOpenAISources(payload) {
+  const annotations = (payload?.output || [])
+    .flatMap((item) => item?.content || [])
+    .flatMap((item) => item?.annotations || []);
+  const sources = new Map();
+  for (const annotation of annotations) {
+    const url = annotation?.url || annotation?.url_citation?.url;
+    const title = annotation?.title || annotation?.url_citation?.title || url;
+    if (url && title) sources.set(url, { title: String(title).slice(0, 120), url: String(url) });
+  }
+  return [...sources.values()].slice(0, 5);
+}
+
+async function requestOpenAI(query) {
+  const response = await fetch('https://api.openai.com/v1/responses', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + OPENAI_API_KEY,
+    },
+    body: JSON.stringify({
+      model: OPENAI_MODEL,
+      tools: [{ type: 'web_search', search_context_size: 'low' }],
+      tool_choice: 'required',
+      input: buildSongPrompt(query),
+      max_output_tokens: 1200,
+    }),
+    signal: AbortSignal.timeout(25_000),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = payload?.error?.message || `OpenAI request failed (HTTP ${response.status})`;
+    const error = new Error(message);
+    error.status = response.status === 429 ? 429 : 502;
+    throw error;
+  }
+  const metadata = parseMetadata(getOpenAIText(payload), query);
+  return {
+    ...metadata,
+    grounded: (payload?.output || []).some((item) => item?.type === 'web_search_call'),
+    sources: getOpenAISources(payload),
+    webSearchQueries: [],
+    searchEntryPoint: null,
+    provider: 'openai',
+  };
+}
+
+async function requestGemini(query) {
+  const prompt = buildSongPrompt(query);
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+  const request = async (useSearch) => {
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt + (useSearch ? '' : '\\nGoogle Search grounding is unavailable for this request. Use your learned knowledge only; mark uncertain matches with low confidence and do not claim live verification.') }] }],
+        contents: [{ role: 'user', parts: [{ text: prompt + (useSearch ? '' : '\\nGoogle Search grounding unavailable; use learned knowledge only and mark uncertain matches with low confidence.') }] }],
         ...(useSearch ? { tools: [{ googleSearch: {} }] } : {}),
         generationConfig: { temperature: 0.1, maxOutputTokens: 1400, responseMimeType: 'application/json' },
       }),
@@ -136,39 +189,67 @@ async function discoverSongMetadata(query) {
     const payload = await response.json().catch(() => ({}));
     return { response, payload };
   };
-
   let usedGoogleSearch = true;
-  let { response, payload } = await requestGemini(true);
-  // Search grounding on Gemini 3+ requires a billing-enabled API project.
-  // If a free-tier project rejects only the grounded request, retry once without
-  // grounding so song-title discovery and provider search can still work.
+  let { response, payload } = await request(true);
   if (response.status === 429) {
     usedGoogleSearch = false;
-    ({ response, payload } = await requestGemini(false));
+    ({ response, payload } = await request(false));
   }
   if (!response.ok) {
-    const message = payload?.error?.message || `Gemini request failed (HTTP ${response.status})`;
-    const error = new Error(message);
+    const error = new Error(payload?.error?.message || `Gemini request failed (HTTP ${response.status})`);
     error.status = response.status === 429 ? 429 : 502;
     throw error;
   }
-
-  const text = extractText(payload);
-  const metadata = parseMetadata(text, query);
+  const metadata = parseMetadata(extractText(payload), query);
   const grounding = payload?.candidates?.[0]?.groundingMetadata || {};
   const sources = (grounding.groundingChunks || [])
     .map((chunk) => chunk?.web)
     .filter((web) => web?.uri && web?.title)
     .slice(0, 5)
     .map((web) => ({ title: String(web.title).slice(0, 120), url: String(web.uri) }));
-
-  const result = {
+  return {
     ...metadata,
     grounded: usedGoogleSearch && sources.length > 0,
     sources,
-    webSearchQueries: Array.isArray(grounding.webSearchQueries) ? grounding.webSearchQueries.map((value) => String(value)).slice(0, 5) : [],
+    webSearchQueries: Array.isArray(grounding.webSearchQueries) ? grounding.webSearchQueries.map(String).slice(0, 5) : [],
     searchEntryPoint: grounding.searchEntryPoint?.renderedContent || null,
+    provider: 'gemini',
   };
+}
+
+async function discoverSongMetadata(query) {
+  const cacheKey = query.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
+  const cached = metadataCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  if (!OPENAI_API_KEY && !GEMINI_API_KEY) {
+    const error = new Error('No AI API key is configured on the metadata server');
+    error.status = 503;
+    throw error;
+  }
+
+  let result;
+  let openAIError;
+  if (OPENAI_API_KEY) {
+    try {
+      result = await requestOpenAI(query);
+    } catch (error) {
+      openAIError = error;
+      console.error('[NiceStream metadata] OpenAI failed; trying Gemini fallback:', error?.message || error);
+    }
+  }
+  if (!result && GEMINI_API_KEY) {
+    try {
+      result = await requestGemini(query);
+    } catch (geminiError) {
+      if (openAIError) {
+        const combined = new Error('OpenAI: ' + String(openAIError.message || 'failed').slice(0, 110) + '; Gemini fallback: ' + String(geminiError.message || 'failed').slice(0, 110));
+        combined.status = Number(openAIError.status) === 429 && Number(geminiError.status) === 429 ? 429 : 502;
+        throw combined;
+      }
+      throw geminiError;
+    }
+  }
+  if (!result) throw openAIError || new Error('Song metadata discovery failed');
   if (metadataCache.size > 500) metadataCache.clear();
   metadataCache.set(cacheKey, { value: result, expiresAt: Date.now() + CACHE_TTL_MS });
   return result;
@@ -192,7 +273,7 @@ const server = http.createServer(async (req, res) => {
 
   const url = new URL(req.url || '/', 'http://localhost');
   if (req.method === 'GET' && url.pathname === '/health') {
-    return sendJson(res, 200, { ok: true, service: 'nicestream-metadata-api', configured: Boolean(API_KEY) }, origin);
+    return sendJson(res, 200, { ok: true, service: 'nicestream-metadata-api', configured: Boolean(OPENAI_API_KEY || GEMINI_API_KEY), providers: { openai: Boolean(OPENAI_API_KEY), gemini: Boolean(GEMINI_API_KEY) } }, origin);
   }
 
   if (req.method !== 'POST' || url.pathname !== '/api/song-metadata') {
