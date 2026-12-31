@@ -226,9 +226,13 @@ export async function searchAudiusTracksDeep(
   } else if (lowerEffective === 'instruments') {
     queryBatch = ['indian instrumental', 'bollywood instrumental', 'indian classical instrumental'];
   } else if (lowerEffective === 'gazal') {
-    queryBatch = ['ghazal', 'urdu ghazal', 'mehdi hassan', 'jagjit singh'];
-  } else if (lowerEffective === 'hindi' || lowerEffective === 'urdu') {
-    queryBatch = [`${lowerEffective} songs`, `${lowerEffective} music`];
+    queryBatch = ['ghazal', 'urdu ghazal', 'pakistani ghazal', 'indian ghazal', 'mehdi hassan', 'ghulam ali', 'jagjit singh', 'pankaj udhas', 'talat aziz', 'farida khanum'];
+  } else if (lowerEffective === 'qawwali') {
+    queryBatch = ['qawwali', 'pakistani qawwali', 'indian qawwali', 'nusrat fateh ali khan', 'sabri brothers', 'rahat fateh ali khan', 'wadali brothers', 'aziz mian', 'abida parveen'];
+  } else if (lowerEffective === 'urdu') {
+    queryBatch = ['urdu songs', 'urdu music', 'pakistani urdu songs', 'indian urdu songs', 'mehdi hassan', 'ghulam ali', 'jagjit singh', 'abida parveen', 'farida khanum', 'iqbal bano'];
+  } else if (lowerEffective === 'hindi') {
+    queryBatch = ['hindi songs', 'indian hindi songs', 'bollywood hindi songs'];
   } else if (lowerEffective === 'ghazal') {
     queryBatch = ['urdu ghazal', 'jagjit singh', 'mehdi hassan', 'ghulam ali'];
   } else if (normalizedQ) {
