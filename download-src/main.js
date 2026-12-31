@@ -189,8 +189,8 @@ app.innerHTML = `
         <div class="urlbox"><span class="url-icon">${icon("link")}</span><input id="urlInput" type="url" placeholder="Paste an authorized direct video file URL…" autocomplete="url"><button id="clearLinkBtn" class="paste-btn" type="button" aria-label="Clear link" title="Clear link">${icon("cut")}</button></div>
         <select id="quality" hidden><option value="best">Best</option><option value="audio">Audio</option></select>
         
-        <button id="downloadBtn" class="primary"><span class="primary-icon">${icon("download")}</span> Load video details <span class="button-arrow">→</span></button>
-        <p class="status" id="status" role="status">Only download direct media files you own or are allowed to save. YouTube links open in the official app.</p>
+        <button id="downloadBtn" class="primary"><span class="primary-icon">${icon("download")}</span> Download direct video <span class="button-arrow">→</span></button>
+        <p class="status" id="status" role="status">Only download direct media files you own or are allowed to save. YouTube links are not opened here; paste a direct authorized video-file URL.</p>
         <div class="progress-wrap" id="progressWrap" hidden><div class="progress-head"><span id="progressLabel">Connecting…</span><b id="progressValue">0%</b></div><div class="progress-track"><div id="progressBar"></div></div></div>
       </div>
     </section>
@@ -624,12 +624,12 @@ let loadedFormatsForUrl = "";
 async function previewYouTubeLink(value) {
   const youtubeUrl = validWebUrl(value);
   if (youtubeUrl) {
-    status.textContent = "YouTube links open in the official YouTube app. Tap Load video details to continue.";
+    status.textContent = "YouTube links open in the official YouTube app. Tap Download direct video to continue.";
     return;
   }
   const mediaUrl = validDirectMediaUrl(value);
   status.textContent = mediaUrl
-    ? "Direct media link detected: " + mediaUrl.hostname + ". Tap Load video details to download the authorized file."
+    ? "Direct media link detected: " + mediaUrl.hostname + ". Tap Download direct video to download the authorized file."
     : "Paste a valid HTTPS direct video-file URL (MP4, WebM, MOV, or another supported video file).";
 }
 
@@ -919,11 +919,7 @@ input.addEventListener("paste", () => {
 async function startSelectedDownload() {
   const youtubeUrl = validWebUrl(input.value);
   if (youtubeUrl) {
-    if (!Capacitor.isNativePlatform()) { status.textContent = "Open this YouTube link in the official YouTube app."; return; }
-    try {
-      await YtDlp.openYouTubeVideo({url: youtubeUrl.href});
-      status.textContent = "Opened in YouTube. Use YouTube's own playback and offline options where available.";
-    } catch (error) { status.textContent = "Could not open YouTube: " + (error?.message || error); }
+    status.textContent = "YouTube link detected. This downloader accepts authorized direct HTTPS video-file URLs only; it will not open YouTube or download protected YouTube streams. Paste a direct MP4/WebM/MOV/MKV/AVI file URL to download.";
     return;
   }
   const url = validDirectMediaUrl(input.value);
@@ -971,7 +967,7 @@ async function startSelectedDownload() {
     downloadState.innerHTML = '<div class="manager-status failed-status">DOWNLOAD FAILED</div><div class="manager-file-icon failed-file">!</div><b>Could not complete download</b><small>' + escapeText(message) + '</small>';
   } finally {
     button.disabled = false;
-    button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Load video details';
+    button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Download direct video';
     loadedFormatsForUrl = "";
     activeFormat = null;
     selectedFormat = "best";
