@@ -49,6 +49,26 @@ class YouTubeDownloadPlugin : Plugin() {
     private fun isGoogleVideoHost(host: String): Boolean =
         host == "googlevideo.com" || host.endsWith(".googlevideo.com")
 
+    private fun isSafeDirectMediaUri(uri: Uri): Boolean {
+        if (uri.scheme != "https") return false
+        val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
+        if (host.isBlank() || host == "localhost" || host.endsWith(".localhost") ||
+            host.endsWith(".local") || host.endsWith(".internal")) return false
+        if (host.matches(Regex("[0-9.]+")) || host.contains(":")) return false
+        if (host == "0.0.0.0") return false
+        return true
+    }
+
+    private fun configureDirectMediaConnection(connection: HttpURLConnection) {
+        connection.connectTimeout = 15000
+        connection.readTimeout = 60000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+        connection.setRequestProperty("Accept", "video/*,application/octet-stream;q=0.9,*/*;q=0.8")
+        connection.setRequestProperty("Accept-Encoding", "identity")
+        connection.setRequestProperty("Connection", "keep-alive")
+    }
+
     private fun configureMediaConnection(connection: HttpURLConnection) {
         connection.connectTimeout = 15000
         connection.readTimeout = 60000
@@ -288,6 +308,25 @@ class YouTubeDownloadPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun openYouTubeVideo(call: PluginCall) {
+        val raw = call.getString("url")?.trim().orEmpty()
+        val uri = runCatching { Uri.parse(raw) }.getOrNull()
+        val host = uri?.host?.lowercase(Locale.ROOT)?.removePrefix("www.").orEmpty()
+        val allowed = host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be"
+        if (uri == null || uri.scheme !in setOf("https", "http") || !allowed) {
+            call.reject("Invalid YouTube video URL.")
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            getContext().startActivity(intent)
+            call.resolve(JSObject().put("opened", true))
+        } catch (error: Exception) {
+            call.reject("Could not open YouTube video: " + (error.message ?: "unknown error"))
+        }
+    }
+
+    @PluginMethod
     fun downloadStream(call: PluginCall) {
         // Android 10+ uses MediaStore/scoped storage; request no broad storage permission there.
         // Android 9 and older need the legacy WRITE_EXTERNAL_STORAGE runtime permission.
@@ -473,11 +512,11 @@ class YouTubeDownloadPlugin : Plugin() {
         val title = call.getString("title")?.trim().orEmpty().ifBlank { "YouTube video" }
         val extension = call.getString("extension")?.lowercase(Locale.ROOT)?.takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "mp4"
         val requestedMime = call.getString("mimeType")?.substringBefore(";")?.trim()?.lowercase(Locale.ROOT)
-        val mimeType = requestedMime?.takeIf { it in setOf("video/mp4", "video/webm") }
+        val mimeType = requestedMime?.takeIf { it.startsWith("video/") && it.length <= 80 }
             ?: if (extension == "webm") "video/webm" else "video/mp4"
         val uri = runCatching { Uri.parse(raw) }.getOrNull()
-        if (uri == null || uri.scheme != "https" || !isGoogleVideoHost(uri.host?.lowercase(Locale.ROOT).orEmpty())) {
-            call.reject("Invalid YouTube media stream URL (host: ${uri?.host ?: "missing"}).")
+        if (uri == null || !isSafeDirectMediaUri(uri)) {
+            call.reject("Invalid direct media URL. Use a public HTTPS video file URL.")
             return
         }
         thread(name = "NiceDownloader-stream") {
@@ -497,7 +536,7 @@ class YouTubeDownloadPlugin : Plugin() {
 
                 connection = URL(raw).openConnection() as HttpURLConnection
                 activeDownloadConnection = connection
-                configureMediaConnection(connection)
+                configureDirectMediaConnection(connection)
                 connection.readTimeout = 60000
                 // Always use a range GET, including the first request. Some
                 // googlevideo endpoints reject an un-ranged GET with HTTP 403.
@@ -510,7 +549,7 @@ class YouTubeDownloadPlugin : Plugin() {
                     connection.disconnect()
                     connection = URL(raw).openConnection() as HttpURLConnection
                     activeDownloadConnection = connection
-                    configureMediaConnection(connection)
+                    configureDirectMediaConnection(connection)
                     connection.readTimeout = 60000
                     connection.setRequestProperty("Range", "bytes=0-")
                     connection.connect()
