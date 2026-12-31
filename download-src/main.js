@@ -49,6 +49,7 @@ function callNativeDownloader(action, payload = {}) {
 const YtDlp = {
   httpRequest: payload => callNativeDownloader("httpRequest", payload),
   downloadStream: payload => callNativeDownloader("downloadStream", payload),
+  openYouTubeVideo: payload => callNativeDownloader("openYouTubeVideo", payload),
   downloadAdaptive: payload => callNativeDownloader("downloadAdaptive", payload),
   getStorageStatus: payload => callNativeDownloader("getStorageStatus", payload),
   requestStoragePermission: payload => callNativeDownloader("requestStoragePermission", payload),
