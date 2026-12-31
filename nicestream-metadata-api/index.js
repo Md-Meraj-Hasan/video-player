@@ -121,21 +121,31 @@ async function discoverSongMetadata(query) {
     'User search phrase: ' + JSON.stringify(query),
   ].join('\n');
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent?key=${encodeURIComponent(API_KEY)}`,
-    {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent?key=${encodeURIComponent(API_KEY)}`;
+  const requestGemini = async (useSearch) => {
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        tools: [{ googleSearch: {} }],
+        contents: [{ role: 'user', parts: [{ text: prompt + (useSearch ? '' : '\\nGoogle Search grounding is unavailable for this request. Use your learned knowledge only; mark uncertain matches with low confidence and do not claim live verification.') }] }],
+        ...(useSearch ? { tools: [{ googleSearch: {} }] } : {}),
         generationConfig: { temperature: 0.1, maxOutputTokens: 1400, responseMimeType: 'application/json' },
       }),
       signal: AbortSignal.timeout(20_000),
-    }
-  );
+    });
+    const payload = await response.json().catch(() => ({}));
+    return { response, payload };
+  };
 
-  const payload = await response.json().catch(() => ({}));
+  let usedGoogleSearch = true;
+  let { response, payload } = await requestGemini(true);
+  // Search grounding on Gemini 3+ requires a billing-enabled API project.
+  // If a free-tier project rejects only the grounded request, retry once without
+  // grounding so song-title discovery and provider search can still work.
+  if (response.status === 429) {
+    usedGoogleSearch = false;
+    ({ response, payload } = await requestGemini(false));
+  }
   if (!response.ok) {
     const message = payload?.error?.message || `Gemini request failed (HTTP ${response.status})`;
     const error = new Error(message);
@@ -154,6 +164,7 @@ async function discoverSongMetadata(query) {
 
   const result = {
     ...metadata,
+    grounded: usedGoogleSearch && sources.length > 0,
     sources,
     webSearchQueries: Array.isArray(grounding.webSearchQueries) ? grounding.webSearchQueries.map((value) => String(value)).slice(0, 5) : [],
     searchEntryPoint: grounding.searchEntryPoint?.renderedContent || null,
