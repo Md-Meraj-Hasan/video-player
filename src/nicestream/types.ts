@@ -49,6 +49,22 @@ export const DISCOVERY_TAGS = [
   'best90s',
   'best20s',
   'instruments',
+  'Sabbir Kumar',
+  'Kishore Kumar',
+  'Altaf Raza',
+  'Agam Kumar Nigam',
+  'Sonu Nigam',
+  'Himesh Reshammiya',
+  'Kumar Sanu',
+  'Udit Narayan',
+  'Mohammed Rafi',
+  'Mukesh',
+  'Babul Supriyo',
+  'Abhijeet Bhattacharya',
+  'Mika Singh',
+  'Mohit Chauhan',
+  'Shaan',
+  'Lucky Ali',
 ] as const;
 
 export type DiscoveryTag = (typeof DISCOVERY_TAGS)[number];
