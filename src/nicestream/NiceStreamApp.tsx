@@ -180,6 +180,17 @@ export default function NiceStreamApp() {
     saveTheme(theme);
   }, [theme]);
 
+  // Keep the original app's dark/light appearance in sync with Nice Multimedia's theme selector.
+  useEffect(() => {
+    const onParentTheme = (event: MessageEvent) => {
+      if (event.data?.type !== 'nice-stream-theme') return;
+      const parentTheme = String(event.data.theme || 'default');
+      setTheme(parentTheme === 'ice' || parentTheme === 'silver' ? 'light' : 'dark');
+    };
+    window.addEventListener('message', onParentTheme);
+    return () => window.removeEventListener('message', onParentTheme);
+  }, []);
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedQuery(searchInput.trim());
@@ -1804,7 +1815,7 @@ export default function NiceStreamApp() {
 
             <div className="mt-auto pt-4 border-t border-slate-200 dark:border-[#262632] space-y-3">
               <a
-                href="/NiceStream-Updated.zip"
+                href="https://github.com/Md-Meraj-Hasan/Nice-Stream/archive/refs/heads/main.zip"
                 download="NiceStream-Updated.zip"
                 className="w-full h-9 px-3 rounded-lg bg-[#ff4d5a] hover:bg-[#e53e4b] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
               >
