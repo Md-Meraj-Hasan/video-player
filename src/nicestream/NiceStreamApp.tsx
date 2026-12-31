@@ -113,7 +113,6 @@ function TrackArtwork({
 export default function NiceStreamApp() {
   const [theme, setTheme] = useState<'dark' | 'light'>(loadTheme);
   const [activeTab, setActiveTab] = useState<TabId>('home');
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [selectedTag, setSelectedTag] = useState<DiscoveryTag>('Evergreen');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -232,13 +231,8 @@ export default function NiceStreamApp() {
     }
     setLoadError(null);
 
-    const allowAudius =
-      (sourceFilter === 'all' || sourceFilter === 'audius') &&
-      selectedTag !== 'Archive';
-    const allowArchive =
-      sourceFilter === 'all' ||
-      sourceFilter === 'archive' ||
-      selectedTag === 'Archive';
+    const allowAudius = selectedTag !== 'Archive';
+    const allowArchive = true;
 
     const wantAudius = allowAudius && (!append || audiusCursorRef.current.hasMore);
     const wantArchive = allowArchive && (!append || archiveCursorRef.current.hasMore);
@@ -399,14 +393,14 @@ export default function NiceStreamApp() {
     setScanProgress(null);
     setIsLoading(false);
     setIsLoadingMore(false);
-  }, [debouncedQuery, selectedTag, sourceFilter, isLoadingMore, showNotice]);
+  }, [debouncedQuery, selectedTag, isLoadingMore, showNotice]);
 
   useEffect(() => {
     void loadCatalog(false);
     return () => {
       searchAbortRef.current?.abort();
     };
-  }, [debouncedQuery, selectedTag, sourceFilter]);
+  }, [debouncedQuery, selectedTag]);
 
   const recordPlayed = useCallback((track: Track) => {
     setHistory((prev) => {
@@ -1059,23 +1053,6 @@ export default function NiceStreamApp() {
             </span>
             <Music className="h-3.5 w-3.5 text-[#ff4d5a] -mt-2" aria-hidden="true" />
           </button>
-
-          <div className="ml-1">
-            <select
-              value={sourceFilter}
-              onChange={(e) => setSourceFilter(e.target.value as SourceFilter)}
-              aria-label="Filter audio source"
-              className={`h-8 px-2.5 text-xs font-medium rounded-lg border outline-none cursor-pointer ${
-                isDark
-                  ? 'bg-[#171720] border-[#2c2c38] text-slate-200'
-                  : 'bg-white border-slate-300 text-slate-800'
-              }`}
-            >
-              <option value="all">All Sources</option>
-              <option value="audius">Audius</option>
-              <option value="archive">Internet Archive</option>
-            </select>
-          </div>
 
           <div className="flex-1" />
 
