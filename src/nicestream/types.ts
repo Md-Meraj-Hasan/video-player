@@ -521,6 +521,13 @@ export function sortTracksByQuality(tracks: Track[]): Track[] {
   });
 }
 
+const NON_ORIGINAL_VERSION_RE =
+  /(?:^|[\\s([{])(?:feat(?:uring)?\\.?|ft\\.?|remix(?:ed)?|re-?mix|mashup|mash-up|cover(?: version)?|karaoke|tribute|instrumental version|lofi(?: version)?|slowed(?: \\+ reverb)?|sped ?up|nightcore|dj mix|club mix|dance mix|extended mix|live version|unplugged)(?=$|[\\s)\\]}:|,-])/i;
+
+export function isNonOriginalVersion(track: Track): boolean {
+  return NON_ORIGINAL_VERSION_RE.test(cleanTrackTitle(track.title));
+}
+
 function trackRelevanceScore(track: Track, query: string): number {
   const title = cleanTrackTitle(track.title).toLowerCase();
   const artist = track.artist.toLowerCase();
@@ -528,6 +535,10 @@ function trackRelevanceScore(track: Track, query: string): number {
   const haystack = `${title} ${artist} ${tags}`;
 
   let score = 0;
+
+  // Prefer original recordings unless the user explicitly searches for an alternate version.
+  const explicitlyRequestedAlternate = /\\b(feat(?:uring)?|ft|remix|cover|karaoke|mashup|live|unplugged|instrumental|slowed|sped ?up|nightcore)\\b/i.test(query);
+  if (isNonOriginalVersion(track) && !explicitlyRequestedAlternate) score -= 150;
 
   // MP3 smoothness & bitrate bonus (prefer smooth MP3 up to 320kbps)
   if (track.isMp3 !== false && track.quality !== 'flac') score += 32;
