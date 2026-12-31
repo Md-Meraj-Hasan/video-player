@@ -30,7 +30,7 @@ export async function discoverSongMetadata(
   if (!API_BASE || cleanQuery.length < 3) return null;
 
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 12_000);
+  const timeout = window.setTimeout(() => controller.abort(), 70_000);
   const abort = () => controller.abort();
   if (signal?.aborted) controller.abort();
   else signal?.addEventListener('abort', abort, { once: true });
