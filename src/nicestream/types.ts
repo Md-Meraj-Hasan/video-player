@@ -167,6 +167,11 @@ const QUERY_VARIANTS: Record<string, string[]> = {
   mahmood: ['mahmood', 'mehmood'],
   ghulam: ['ghulam', 'gulam'],
   qawwali: ['qawwali', 'qawali'],
+  ye: ['ye', 'yeh'],
+  yeh: ['ye', 'yeh'],
+  vaada: ['vaada', 'vada', 'wada'],
+  vada: ['vaada', 'vada', 'wada'],
+  wada: ['vaada', 'vada', 'wada'],
 };
 
 export function expandQueryVariants(word: string): string[] {
@@ -343,6 +348,10 @@ const STRICT_WORD_ONLY = new Set(['hindi', 'urdu', 'ghazal', 'sufi', 'gaza', 'pu
 
 export function matchesFuzzyTerm(haystack: string, word: string): boolean {
   if (containsWholeWord(haystack, word)) return true;
+  // Match common Roman-Hindi spellings such as "ye" / "yeh" and "vaada" / "wada".
+  if (expandQueryVariants(word).some((variant) => variant !== word && containsWholeWord(haystack, variant))) {
+    return true;
+  }
   if (word.length < 3 || /[^\x00-\x7F]/.test(word)) return false;
 
   // 1. Safe Roman-Hindi / Urdu regex check (handles v/w, z/j, q/k, f/ph, vowel stretches)
