@@ -522,7 +522,7 @@ export function sortTracksByQuality(tracks: Track[]): Track[] {
 }
 
 const NON_ORIGINAL_VERSION_RE =
-  /(?:^|[\\s([{])(?:feat(?:uring)?\\.?|ft\\.?|remix(?:ed)?|re-?mix|mashup|mash-up|cover(?: version)?|karaoke|tribute|instrumental version|lofi(?: version)?|slowed(?: \\+ reverb)?|sped ?up|nightcore|dj mix|club mix|dance mix|extended mix|live version|unplugged)(?=$|[\\s)\\]}:|,-])/i;
+  /(?:^|[\s([{])(?:feat(?:uring)?\.?|ft\.?|remix(?:ed)?|re-?mix|mashup|mash-up|cover(?: version)?|karaoke|tribute|instrumental version|lofi(?: version)?|slowed(?: \+ reverb)?|sped ?up|nightcore|dj mix|club mix|dance mix|extended mix|live version|unplugged)(?=$|[\s)\]}:|,-])/i;
 
 export function isNonOriginalVersion(track: Track): boolean {
   return NON_ORIGINAL_VERSION_RE.test(cleanTrackTitle(track.title));
