@@ -190,7 +190,7 @@ app.innerHTML = `
         <select id="quality" hidden><option value="best">Best</option><option value="audio">Audio</option></select>
         
         <button id="downloadBtn" class="primary"><span class="primary-icon">${icon("download")}</span> Load video details <span class="button-arrow">→</span></button>
-        <p class="status" id="status" role="status">Only download content you own or are allowed to save.</p>
+        <p class="status" id="status" role="status">Only download direct media files you own or are allowed to save. YouTube links open in the official app.</p>
         <div class="progress-wrap" id="progressWrap" hidden><div class="progress-head"><span id="progressLabel">Connecting…</span><b id="progressValue">0%</b></div><div class="progress-track"><div id="progressBar"></div></div></div>
       </div>
     </section>
