@@ -198,6 +198,39 @@ export async function searchAudiusTracksDeep(
   const lowerEffective = effectiveFilter.toLowerCase();
 
   let queryBatch: string[];
+  if (lowerEffective === "sabbir kumar") {
+    queryBatch = ["Sabbir Kumar", "sabbir kumar songs"];
+  }   else if (lowerEffective === "kishore kumar") {
+    queryBatch = ["Kishore Kumar", "kishore kumar songs"];
+  }   else if (lowerEffective === "altaf raza") {
+    queryBatch = ["Altaf Raza", "altaf raza songs"];
+  }   else if (lowerEffective === "agam kumar nigam") {
+    queryBatch = ["Agam Kumar Nigam", "agam kumar nigam songs"];
+  }   else if (lowerEffective === "sonu nigam") {
+    queryBatch = ["Sonu Nigam", "sonu nigam songs"];
+  }   else if (lowerEffective === "himesh reshammiya") {
+    queryBatch = ["Himesh Reshammiya", "himesh reshammiya songs"];
+  }   else if (lowerEffective === "kumar sanu") {
+    queryBatch = ["Kumar Sanu", "kumar sanu songs"];
+  }   else if (lowerEffective === "udit narayan") {
+    queryBatch = ["Udit Narayan", "udit narayan songs"];
+  }   else if (lowerEffective === "mohammed rafi") {
+    queryBatch = ["Mohammed Rafi", "mohammed rafi songs"];
+  }   else if (lowerEffective === "mukesh") {
+    queryBatch = ["Mukesh", "mukesh songs"];
+  }   else if (lowerEffective === "babul supriyo") {
+    queryBatch = ["Babul Supriyo", "babul supriyo songs"];
+  }   else if (lowerEffective === "abhijeet bhattacharya") {
+    queryBatch = ["Abhijeet Bhattacharya", "abhijeet bhattacharya songs"];
+  }   else if (lowerEffective === "mika singh") {
+    queryBatch = ["Mika Singh", "mika singh songs"];
+  }   else if (lowerEffective === "mohit chauhan") {
+    queryBatch = ["Mohit Chauhan", "mohit chauhan songs"];
+  }   else if (lowerEffective === "shaan") {
+    queryBatch = ["Shaan", "shaan songs"];
+  }   else if (lowerEffective === "lucky ali") {
+    queryBatch = ["Lucky Ali", "lucky ali songs"];
+  }
   if (!normalizedQ && !cleanTag) {
     queryBatch = [
       'evergreen bollywood',
