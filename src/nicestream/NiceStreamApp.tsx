@@ -108,12 +108,6 @@ function TrackArtwork({
   );
 }
 
-function qualityColorClass(q: Track['quality']): string {
-  if (q === 'flac') return 'text-teal-500 border-teal-500/60 bg-teal-500/10';
-  if (q === 'kbps320') return 'text-[#ff4d5a] border-[#ff4d5a]/60 bg-[#ff4d5a]/10';
-  return 'text-amber-500 border-amber-500/60 bg-amber-500/10';
-}
-
 export default function NiceStreamApp() {
   const [theme, setTheme] = useState<'dark' | 'light'>(loadTheme);
   const [activeTab, setActiveTab] = useState<TabId>('home');
@@ -1190,7 +1184,6 @@ export default function NiceStreamApp() {
                 const fav = favoriteIds.has(track.id);
                 const cached = downloadIds.has(track.id);
                 const rtlTitle = containsRtlText(track.title);
-                const rtlArtist = containsRtlText(track.artist);
                 return (
                   <div
                     key={track.id}
