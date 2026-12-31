@@ -19,6 +19,7 @@ import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.util.zip.GZIPInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -220,20 +221,20 @@ class YouTubeDownloadPlugin : Plugin() {
         }
         thread(name = "NiceDownloader-youtube-http") {
             var connection: HttpURLConnection? = null
+            var responseCompleted = false
             try {
                 connection = URL(rawUrl).openConnection() as HttpURLConnection
                 connection.requestMethod = method
-                connection.connectTimeout = 10000
-                connection.readTimeout = 30000
+                connection.connectTimeout = 8000
+                connection.readTimeout = 15000
                 connection.instanceFollowRedirects = true
                 connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
                 connection.setRequestProperty("Accept", "application/json,text/plain,*/*")
-                connection.setRequestProperty("Accept-Encoding", "identity")
-                connection.setRequestProperty("Connection", "close")
+                connection.setRequestProperty("Accept-Encoding", "gzip")
                 val headers = call.getObject("headers")
                 headers?.keys()?.forEach { key ->
                     val value = headers.optString(key)
-                    if (key.lowercase(Locale.ROOT) !in setOf("host", "connection", "content-length", "origin", "referer")) {
+                    if (key.lowercase(Locale.ROOT) !in setOf("host", "connection", "content-length", "content-encoding", "accept-encoding", "origin", "referer")) {
                         connection?.setRequestProperty(key, value)
                     }
                 }
@@ -245,20 +246,24 @@ class YouTubeDownloadPlugin : Plugin() {
                 }
                 val status = connection.responseCode
                 val stream = if (status >= 400) connection.errorStream else connection.inputStream
-                val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                val encoding = connection.getHeaderField("Content-Encoding").orEmpty()
+                val decodedStream = if (stream != null && encoding.equals("gzip", ignoreCase = true)) GZIPInputStream(BufferedInputStream(stream)) else stream
+                val responseBody = decodedStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
                 val responseHeaders = JSObject()
                 connection.headerFields.forEach { (key, values) ->
-                    if (key != null && !values.isNullOrEmpty()) responseHeaders.put(key, values.joinToString(", "))
+                    if (key != null && !values.isNullOrEmpty() && !(key.equals("Content-Encoding", true) && encoding.equals("gzip", true)) && !(key.equals("Content-Length", true) && encoding.equals("gzip", true))) responseHeaders.put(key, values.joinToString(", "))
                 }
                 call.resolve(JSObject().apply {
                     put("status", status)
                     put("body", responseBody)
                     put("headers", responseHeaders)
                 })
+                responseCompleted = true
             } catch (error: Exception) {
                 call.reject("YouTube HTTPS connection failed for " + host + ": " + (error.javaClass.simpleName + ": " + (error.message ?: "network error")))
             } finally {
-                connection?.disconnect()
+                // Preserve fully consumed sockets for HttpURLConnection keep-alive reuse.
+                if (!responseCompleted) connection?.disconnect()
             }
         }
     }

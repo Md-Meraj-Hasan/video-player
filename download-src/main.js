@@ -29,7 +29,7 @@ function callNativeDownloader(action, payload = {}) {
   return new Promise((resolve, reject) => {
     const requestId = "nice-downloader-" + (++nativeRequestSequence);
     const timeoutMs = action === "downloadStream" ? 30 * 60 * 1000
-      : action === "httpRequest" ? 90000
+      : action === "httpRequest" ? 40000
       : action === "requestStoragePermission" ? 20000
       : action === "getStorageStatus" ? 8000
       : 15000;
@@ -119,7 +119,7 @@ async function getYouTubeClient(clientType) {
     youtubeClients.set(clientType, Innertube.create({
       client_type: clientType,
       retrieve_player: true,
-      enable_session_cache: false,
+      enable_session_cache: true,
       fetch: youtubeNativeFetch
     }));
   }
@@ -129,6 +129,10 @@ async function getYouTubeClient(clientType) {
 // YouTube.js otherwise uses WebView fetch directly. Native HTTPS avoids WebView
 // fetch failures on Android and reuses the app's allow-listed Kotlin network layer.
 Platform.shim.fetch = youtubeNativeFetch;
+window.addEventListener("message", event => {
+  if (event.source !== window.parent || event.data?.type !== "nice-downloader-prewarm") return;
+  getYouTubeClient("ANDROID").catch(error => console.debug("YouTube client prewarm deferred", error));
+});
 const app = document.querySelector("#app");
 
 const icon = (name) => {
@@ -355,33 +359,33 @@ async function readYouTubeDetails(videoUrl) {
       const youtube = await getYouTubeClient(clientType);
       const info = await youtube.getBasicInfo(videoId);
       const rawFormats = info.streaming_data?.formats || [];
-      const formats = [];
-      let decipherFailures = 0;
-
-      for (const format of rawFormats) {
+      // Keep direct URLs on the fast path. Only decipher formats that genuinely
+      // require signature resolution, and resolve those independently in parallel.
+      const candidates = rawFormats.filter(format => {
         const mimeType = String(format.mime_type || "").toLowerCase();
-        if (!format.has_video || !format.has_audio || !mimeType.includes("video/mp4")) continue;
-        let streamUrl = "";
+        return format.has_video && format.has_audio && mimeType.includes("video/mp4");
+      });
+      const resolved = await Promise.all(candidates.map(async format => {
         try {
-          streamUrl = format.url || await format.decipher(youtube.session.player);
+          const streamUrl = format.url || await format.decipher(youtube.session.player);
+          if (!streamUrl || !streamUrl.startsWith("https://")) return null;
+          return {
+            url: streamUrl,
+            height: Number(format.height) || 0,
+            ext: "mp4",
+            filesize: Number(format.content_length) || 0,
+            hasVideo: true,
+            hasAudio: true,
+            mimeType: "video/mp4",
+            quality: format.quality_label || (format.height ? format.height + "p" : "MP4"),
+            sourceClient: clientType
+          };
         } catch {
-          decipherFailures += 1;
-          continue;
+          return null;
         }
-        if (!streamUrl || !streamUrl.startsWith("https://")) continue;
-        formats.push({
-          url: streamUrl,
-          height: Number(format.height) || 0,
-          ext: "mp4",
-          filesize: Number(format.content_length) || 0,
-          hasVideo: true,
-          hasAudio: true,
-          mimeType: "video/mp4",
-          quality: format.quality_label || (format.height ? format.height + "p" : "MP4"),
-          sourceClient: clientType
-        });
-      }
-
+      }));
+      const formats = resolved.filter(Boolean);
+      const decipherFailures = candidates.length - formats.length;
       formats.sort((a, b) => b.height - a.height);
       totalDecipherFailures += decipherFailures;
 
@@ -541,6 +545,7 @@ document.querySelector('[data-tab="settings"]').addEventListener("click", refres
 
 
 let formatLookupInProgress = false;
+let activePreviewRequestId = 0;
 let loadedFormatsForUrl = "";
 
 async function previewYouTubeLink(value) {
@@ -554,28 +559,32 @@ async function previewYouTubeLink(value) {
     status.textContent = "Video preview and format selection are available in the Android APK.";
     return;
   }
-  if (formatLookupInProgress) return;
   if (loadedFormatsForUrl === url.href) {
     $("#formatModal").hidden = false;
     return;
   }
+  const requestId = ++activePreviewRequestId;
   formatLookupInProgress = true;
   status.textContent = "Loading YouTube video details…";
   button.disabled = true;
   button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Loading video…';
   try {
     const info = await readYouTubeDetails(url.href);
+    if (requestId !== activePreviewRequestId) return;
     showFormatChoices(info);
     loadedFormatsForUrl = url.href;
     status.textContent = info.formats?.length ? "Video details and MP4 qualities loaded." : "Video details loaded, but no compatible MP4 stream is available.";
   } catch (error) {
+    if (requestId !== activePreviewRequestId) return;
     loadedFormatsForUrl = "";
     activeFormat = null;
     status.textContent = "Could not load video details: " + (error?.message || error);
   } finally {
-    formatLookupInProgress = false;
-    button.disabled = false;
-    button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Download now';
+    if (requestId === activePreviewRequestId) {
+      formatLookupInProgress = false;
+      button.disabled = false;
+      button.innerHTML = '<span class="primary-icon">' + icon("download") + '</span> Download now';
+    }
   }
 }
 
