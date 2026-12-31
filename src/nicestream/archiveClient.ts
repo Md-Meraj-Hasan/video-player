@@ -62,7 +62,7 @@ function buildQuery(query: string, tag?: string): string {
   // expression was unfielded, so IA often matched album/movie records but missed
   // records whose indexed title/creator/subject contained the actual song name.
   if (cleanQ) {
-    const words = cleanQ.split(/\\s+/).filter((w) => w.length >= 2);
+    const words = cleanQ.split(/\s+/).filter((w) => w.length >= 2);
     const phrase = `"${cleanQ}"`;
     const variantsFor = (word: string) => {
       const variants = expandQueryVariants(word);
