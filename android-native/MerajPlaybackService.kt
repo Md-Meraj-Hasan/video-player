@@ -124,7 +124,7 @@ internal object MerajAudioEffects {
                     enabled = stereoTarget > 0
                 }
             }.onFailure { android.util.Log.w("MerajMediaPlayer", "Stereo widening unavailable", it) }
-            activePreset?.let { apply(it) }
+            if (activePreset != null) apply(activePreset!!) else applyVoiceClarity()
         } catch (e: Exception) {
             android.util.Log.e("MerajMediaPlayer", "Could not attach audio effects to session $id", e)
         }
@@ -136,6 +136,29 @@ internal object MerajAudioEffects {
             loudness?.let { it.setTargetGain(boostTarget); it.enabled = boostTarget > 0 }
         } catch (e: Exception) {
             android.util.Log.e("MerajMediaPlayer", "Could not apply volume boost", e)
+        }
+    }
+
+    private fun applyVoiceClarity() {
+        val eq = effect ?: return
+        try {
+            val range = eq.bandLevelRange
+            val minLevel = range[0].toInt()
+            val maxLevel = range[1].toInt()
+            for (band in 0 until eq.numberOfBands.toInt()) {
+                val hz = eq.getCenterFreq(band.toShort()) / 1000
+                val dbTimes100 = when {
+                    hz < 120 -> 120
+                    hz < 500 -> -40
+                    hz < 1500 -> 35
+                    hz < 5000 -> 110
+                    else -> 45
+                }
+                eq.setBandLevel(band.toShort(), dbTimes100.coerceIn(minLevel, maxLevel).toShort())
+            }
+            eq.enabled = true
+        } catch (e: Exception) {
+            android.util.Log.w("MerajMediaPlayer", "Voice clarity EQ unavailable", e)
         }
     }
 
