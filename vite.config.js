@@ -11,7 +11,8 @@ export default defineConfig({
       input: {
         main: resolve(process.cwd(), 'index.html'),
       downloader: resolve(process.cwd(), 'download-center.html'),
-        video: resolve(process.cwd(), 'video-player.html')
+        video: resolve(process.cwd(), 'video-player.html'),
+        stream: resolve(process.cwd(), 'nice-stream.html')
       }
     }
   }
