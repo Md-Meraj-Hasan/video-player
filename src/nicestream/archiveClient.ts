@@ -435,7 +435,7 @@ export async function searchArchiveTracksDeep(
   // avoids maintaining a hand-written catalogue of individual tracks.
   if (startPage === 1 && hasUserQuery && out.length < 4 && !signal?.aborted) {
     const words = normalizeSearchQuery(query)
-      .split(/\\s+/)
+      .split(/\s+/)
       .filter((word) => word.length >= 4);
     const genericWords = new Set([
       'kumar', 'singh', 'khan', 'shah', 'begum', 'song', 'songs', 'music',
