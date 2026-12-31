@@ -179,6 +179,28 @@ class MerajMediaPlayerPlugin : Plugin() {
         }
     }
 
+    @PluginMethod fun setVolume(call: PluginCall) = withController(call) { p ->
+        val value = call.getDouble("volume")
+        if (value == null || !value.isFinite() || value < 0.0 || value > 1.0) {
+            call.reject("Volume must be between 0.0 and 1.0.")
+        } else {
+            p.volume = value.toFloat()
+            call.resolve(JSObject().put("volume", value).put("accepted", true))
+        }
+    }
+
+    @PluginMethod fun setVolumeBoost(call: PluginCall) {
+        val gain = call.getInt("gainMillibels", 160) ?: 160
+        MerajAudioEffects.setVolumeBoost(gain)
+        call.resolve(JSObject().put("gainMillibels", gain.coerceIn(0, 600)).put("accepted", true))
+    }
+
+    @PluginMethod fun setStereoWidth(call: PluginCall) {
+        val strength = call.getInt("strength", 320) ?: 320
+        MerajAudioEffects.setStereoWidth(strength)
+        call.resolve(JSObject().put("strength", strength.coerceIn(0, 1000)).put("accepted", true))
+    }
+
     @PluginMethod fun getEqualizerPresets(call: PluginCall) {
         val arr = JSArray()
         MerajAudioEffects.presets().forEach { (key, name) ->
