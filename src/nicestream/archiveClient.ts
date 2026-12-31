@@ -51,6 +51,13 @@ function buildQuery(query: string, tag?: string): string {
 
   const effectiveLower = (cleanQ || cleanTag).toLowerCase();
 
+  const artistTag = !cleanQ ? ["sabbir kumar","kishore kumar","altaf raza","agam kumar nigam","sonu nigam","himesh reshammiya","kumar sanu","udit narayan","mohammed rafi","mukesh","babul supriyo","abhijeet bhattacharya","mika singh","mohit chauhan","shaan","lucky ali"].find((name) => name === effectiveLower) : undefined;
+  if (artistTag) {
+    const artistPhrase = artistTag.replace(/\\s+/g, ' ');
+    parts.push(`(title:("${artistPhrase}") OR creator:("${artistPhrase}") OR subject:("${artistPhrase}"))`);
+    return parts.join(' AND ');
+  }
+
   if (!cleanQ && ['gazal', 'qawwali', 'urdu'].includes(effectiveLower)) {
     if (effectiveLower === 'gazal') {
       parts.push('(title:(ghazal OR "attaullah khan" OR "attaullah khan niazi" OR "chandan dass" OR "chandan das" OR "anup jalota" OR "nayyara noor" OR "nayara noor" OR "noor jehan" OR "nur jahan" OR "mehdi hassan" OR "ghulam ali" OR "jagjit singh" OR "farida khanum" OR "iqbal bano" OR "abida parveen" OR "pankaj udhas" OR "talat aziz" OR "hariharan") OR creator:("attaullah khan" OR "chandan dass" OR "chandan das" OR "anup jalota" OR "nayyara noor" OR "nayara noor" OR "noor jehan" OR "nur jahan" OR "mehdi hassan" OR "ghulam ali" OR "jagjit singh" OR "pankaj udhas" OR "talat aziz") OR subject:(ghazal))');
