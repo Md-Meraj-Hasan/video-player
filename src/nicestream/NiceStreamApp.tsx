@@ -230,7 +230,7 @@ export default function NiceStreamApp() {
     }
     setLoadError(null);
 
-    const allowAudius = selectedTag !== 'Archive';
+    const allowAudius = true;
     const allowArchive = true;
 
     const wantAudius = allowAudius && (!append || audiusCursorRef.current.hasMore);
@@ -1182,7 +1182,7 @@ export default function NiceStreamApp() {
                 {activeTab === 'home'
                   ? debouncedQuery
                     ? `Results for "${debouncedQuery}"`
-                    : selectedTag === 'Evergreen'
+                    : selectedTag === 'hits everygreen'
                       ? 'Evergreen Bollywood Hits'
                       : 'Trending in India & Pakistan'
                   : activeTab === 'favorites'
