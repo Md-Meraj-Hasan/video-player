@@ -1041,14 +1041,23 @@ class NativeVideoPlayerActivity : Activity(), SensorEventListener {
         }.start()
     }
 
+    // One rotate-button tap advances clockwise through all four display orientations.
+    // Keep an explicit index because Configuration.orientation cannot distinguish
+    // normal and reverse landscape/portrait.
+    private var manualOrientationIndex = 0
+
     private fun toggleOrientation() {
-        requestedOrientation = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-            shakeOrientationState = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        } else {
-            shakeOrientationState = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        }
+        val orientations = intArrayOf(
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT,
+            ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+        )
+        manualOrientationIndex = (manualOrientationIndex + 1) % orientations.size
+        val nextOrientation = orientations[manualOrientationIndex]
+        shakeOrientationState = nextOrientation
+        requestedOrientation = nextOrientation
+
         root.post {
             if (::controls.isInitialized) {
                 val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -1066,6 +1075,7 @@ class NativeVideoPlayerActivity : Activity(), SensorEventListener {
         }
         showControls()
     }
+
     private fun showSpeedPicker() {
         val values = arrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
         val popupContent = LinearLayout(this).apply {
