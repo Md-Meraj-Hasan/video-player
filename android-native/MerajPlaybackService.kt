@@ -12,6 +12,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.Virtualizer
 
 /** Owns playback independently of the WebView and supplies Android media notification/controls. */
 class MerajPlaybackService : MediaSessionService() {
@@ -88,7 +89,9 @@ internal object MerajAudioEffects {
     @Volatile private var sessionId: Int = 0
     @Volatile private var effect: Equalizer? = null
     @Volatile private var loudness: LoudnessEnhancer? = null
-    @Volatile private var boostTarget = 0
+    @Volatile private var virtualizer: Virtualizer? = null
+    @Volatile private var boostTarget = 160
+    @Volatile private var stereoTarget = 320
     @Volatile private var activePreset: String? = null
 
     @Synchronized fun attach(id: Int) {
@@ -99,8 +102,10 @@ internal object MerajAudioEffects {
         try {
             try { effect?.release() } catch (_: Exception) {}
             try { loudness?.release() } catch (_: Exception) {}
+            try { virtualizer?.release() } catch (_: Exception) {}
             effect = null
             loudness = null
+            virtualizer = null
             sessionId = id
 
             // Do not turn on a platform EQ preset implicitly: some devices apply
@@ -112,6 +117,13 @@ internal object MerajAudioEffects {
                 setTargetGain(boostTarget)
                 enabled = boostTarget > 0
             }
+            // Moderate stereo widening; Android may not expose Virtualizer on every device.
+            runCatching {
+                virtualizer = Virtualizer(0, id).apply {
+                    setStrength(stereoTarget.toShort())
+                    enabled = stereoTarget > 0
+                }
+            }.onFailure { android.util.Log.w("MerajMediaPlayer", "Stereo widening unavailable", it) }
             activePreset?.let { apply(it) }
         } catch (e: Exception) {
             android.util.Log.e("MerajMediaPlayer", "Could not attach audio effects to session $id", e)
@@ -125,6 +137,12 @@ internal object MerajAudioEffects {
         } catch (e: Exception) {
             android.util.Log.e("MerajMediaPlayer", "Could not apply volume boost", e)
         }
+    }
+
+    @Synchronized fun setStereoWidth(strength: Int) {
+        stereoTarget = strength.coerceIn(0, 1000)
+        runCatching { virtualizer?.setStrength(stereoTarget.toShort()); virtualizer?.enabled = stereoTarget > 0 }
+            .onFailure { android.util.Log.w("MerajMediaPlayer", "Could not update stereo width", it) }
     }
 
     @Synchronized fun presets(): List<Pair<String, String>> {
@@ -161,9 +179,12 @@ internal object MerajAudioEffects {
     @Synchronized fun release() {
         try { effect?.release() } catch (_: Exception) {}
         try { loudness?.release() } catch (_: Exception) {}
+        try { virtualizer?.release() } catch (_: Exception) {}
         effect = null
         loudness = null
-        boostTarget = 0
+        virtualizer = null
+        boostTarget = 160
+        stereoTarget = 320
         activePreset = null
         sessionId = 0
     }
