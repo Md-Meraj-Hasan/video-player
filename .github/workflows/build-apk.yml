@@ -8,6 +8,7 @@ on:
       - main
       - master
       - perf/youtube-download-paste-speed
+      - feature/original-nicestream-integration
 
 permissions:
   contents: read
@@ -62,8 +63,8 @@ jobs:
             exit 1
           fi
 
-          if [ ! -f nice-stream.html ] || [ ! -d stream-src ] || [ ! -f stream-src/main.js ] || [ ! -f stream-src/style.css ]; then
-            echo "ERROR: embedded Nice Stream music page/assets are missing."
+          if [ ! -f nice-stream.html ] || [ ! -f src/nicestream/NiceStreamApp.tsx ] || [ ! -f src/nicestream/archiveClient.ts ] || [ ! -f src/nicestream/index.css ] || [ ! -f src/nicestream-entry.tsx ]; then
+            echo "ERROR: original Nice Stream React application/source assets are missing."
             exit 1
           fi
 
