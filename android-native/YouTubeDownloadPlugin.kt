@@ -234,7 +234,7 @@ class YouTubeDownloadPlugin : Plugin() {
                 val headers = call.getObject("headers")
                 headers?.keys()?.forEach { key ->
                     val value = headers.optString(key)
-                    if (key.lowercase(Locale.ROOT) !in setOf("host", "connection", "content-length", "origin", "referer")) {
+                    if (key.lowercase(Locale.ROOT) !in setOf("host", "connection", "content-length", "content-encoding", "accept-encoding", "origin", "referer")) {
                         connection?.setRequestProperty(key, value)
                     }
                 }
@@ -251,7 +251,7 @@ class YouTubeDownloadPlugin : Plugin() {
                 val responseBody = decodedStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
                 val responseHeaders = JSObject()
                 connection.headerFields.forEach { (key, values) ->
-                    if (key != null && !values.isNullOrEmpty()) responseHeaders.put(key, values.joinToString(", "))
+                    if (key != null && !values.isNullOrEmpty() && !(key.equals("Content-Encoding", true) && encoding.equals("gzip", true)) && !(key.equals("Content-Length", true) && encoding.equals("gzip", true))) responseHeaders.put(key, values.joinToString(", "))
                 }
                 call.resolve(JSObject().apply {
                     put("status", status)
