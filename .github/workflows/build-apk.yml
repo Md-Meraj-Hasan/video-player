@@ -61,6 +61,11 @@ jobs:
             exit 1
           fi
 
+          if [ ! -f nice-stream.html ] || [ ! -d stream-src ] || [ ! -f stream-src/main.js ] || [ ! -f stream-src/style.css ]; then
+            echo "ERROR: embedded Nice Stream music page/assets are missing."
+            exit 1
+          fi
+
           if [ ! -f download-center.html ] || [ ! -d download-src ] || [ ! -f android-native/YouTubeDownloadPlugin.kt ] || [ ! -f android-native/YouTubeDownloadService.kt ]; then
             echo "ERROR: embedded Nice Downloader page or native sources are missing."
             exit 1
@@ -171,7 +176,7 @@ jobs:
           python3 - "$APK" <<'PYVERIFY'
           import posixpath, re, sys, zipfile
           apk = sys.argv[1]
-          html_files = ["index.html", "video-player.html", "download-center.html"]
+          html_files = ["index.html", "video-player.html", "download-center.html", "nice-stream.html"]
           with zipfile.ZipFile(apk) as z:
               names = set(z.namelist())
               total_refs = 0
