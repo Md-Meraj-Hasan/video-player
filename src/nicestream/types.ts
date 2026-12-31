@@ -456,6 +456,18 @@ export function isRelevantMusicTrack(track: Track, rawQuery: string): boolean {
     );
   }
 
+  // Multi-word song-title lookup: a title can be indexed with extra soundtrack,
+  // film, singer or version text around it. Accept a strong title-only token match
+  // before evaluating artist/tags, but require at least 3 query words to avoid
+  // turning a generic two-word search into unrelated results.
+  if (terms.length >= 3) {
+    const titleHits = terms.filter((term) => matchesTermSmart(title, term));
+    const distinctiveTitleHit = terms.some(
+      (term) => term.length >= 4 && !STRICT_WORD_ONLY.has(term) && matchesTermSmart(title, term)
+    );
+    if (distinctiveTitleHit && titleHits.length >= Math.ceil(terms.length * 0.5)) return true;
+  }
+
   // Multi-word song/artist query: exact phrase OR enough smart/regex/phonetic word matches.
   if (haystack.includes(cleanQ)) return true;
   let hits = 0;
