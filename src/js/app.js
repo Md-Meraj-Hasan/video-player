@@ -89,7 +89,20 @@ try {
     }
   }).catch(() => {});
 } catch (_) {}
-const audio=$('#audio');const NativePlayer=registerPlugin('MerajMediaPlayer');NativePlayer.addListener('trackChanged',ev=>{const idx=tracks.findIndex(t=>String(t.id||t.uri)===String(ev.mediaId));if(idx>=0){current=idx;nativePlayback=true;nativeEndedHandled=false;nativeIsPlaying=true;syncNow();}});let tracks=[],current=-1,lastPlayedAudioId=(()=>{try{return localStorage.getItem('merajLastPlayedAudioId')||''}catch(_){return ''}})(),favs=new Set(),shuffleMode=0,repeatMode=0,folderMode=false,nativeMode=false,nativePlayback=false,nativeIsPlaying=false,nativePosition=0,nativeDuration=0,nativeEndedHandled=false,nativeQueueSignature='',historyPages=['home'],playbackSpeed=1,equalizerPreset='normal';const colors=['','c2','c3','c4'];
+const audio=$('#audio');const NativePlayer=registerPlugin('MerajMediaPlayer');
+const streamNativeActions=new Set(['setQueue','playAt','pause','resume','getState','seekTo','setRepeatOne','setPlaybackSpeed']);
+window.addEventListener('message',async event=>{
+  if(!streamMusicFrame||event.source!==streamMusicFrame.contentWindow)return;
+  const message=event.data;
+  if(!message||message.bridge!=='nice-stream-native'||!message.requestId||!streamNativeActions.has(message.action))return;
+  const reply={bridge:'nice-stream-native-result',requestId:message.requestId};
+  try{reply.result=await NativePlayer[message.action](message.payload||{});reply.ok=true;}
+  catch(error){reply.ok=false;reply.error=String(error?.message||error||'Native music playback failed');}
+  event.source.postMessage(reply,'*');
+});
+for(const eventName of ['trackChanged','playbackState','trackEnded']){
+  NativePlayer.addListener(eventName,event=>streamMusicFrame?.contentWindow?.postMessage({type:'nice-stream-native-event',eventName,data:event},'*')).catch(error=>console.warn('Nice Stream native event bridge unavailable',error));
+}NativePlayer.addListener('trackChanged',ev=>{const idx=tracks.findIndex(t=>String(t.id||t.uri)===String(ev.mediaId));if(idx>=0){current=idx;nativePlayback=true;nativeEndedHandled=false;nativeIsPlaying=true;syncNow();}});let tracks=[],current=-1,lastPlayedAudioId=(()=>{try{return localStorage.getItem('merajLastPlayedAudioId')||''}catch(_){return ''}})(),favs=new Set(),shuffleMode=0,repeatMode=0,folderMode=false,nativeMode=false,nativePlayback=false,nativeIsPlaying=false,nativePosition=0,nativeDuration=0,nativeEndedHandled=false,nativeQueueSignature='',historyPages=['home'],playbackSpeed=1,equalizerPreset='normal';const colors=['','c2','c3','c4'];
 // Premium themes cycle on every palette-icon tap; shared with video iframe.
 const themeNames=['default','green','red','silver','graphite','blue','ocean','sunset','gold','ice'];
 function applyTheme(theme,save=true){if(!themeNames.includes(theme))theme='default';document.documentElement.dataset.theme=theme;const meta=document.querySelector('meta[name="theme-color"]');const metaColors={default:'#10101c',green:'#071b17',red:'#200d13',silver:'#20242b',graphite:'#101318',blue:'#08172b',ocean:'#071c28',sunset:'#27121d',gold:'#211a0b',ice:'#10232b'};if(meta)meta.content=metaColors[theme]||metaColors.default;if(save){try{localStorage.setItem('merajMusicTheme',theme)}catch(e){}}if(themeToggle){themeToggle.dataset.theme=theme;themeToggle.style.color='var(--accent2)';themeToggle.setAttribute('aria-label','Color theme: '+theme+'; tap to change');themeToggle.title='Theme: '+theme+' · tap to change'}}
