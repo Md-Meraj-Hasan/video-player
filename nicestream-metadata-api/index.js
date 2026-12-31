@@ -12,6 +12,8 @@ const ALLOWED_ORIGINS = new Set(
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 20;
 const requestWindows = new Map();
+const metadataCache = new Map();
+const CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_BODY_BYTES = 4_000;
 
 function sendJson(res, status, payload, origin) {
@@ -98,6 +100,9 @@ function parseMetadata(text, originalQuery) {
 }
 
 async function discoverSongMetadata(query) {
+  const cacheKey = query.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
+  const cached = metadataCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
   if (!API_KEY) {
     const error = new Error('Gemini API is not configured on the metadata server');
     error.status = 503;
@@ -147,12 +152,15 @@ async function discoverSongMetadata(query) {
     .slice(0, 5)
     .map((web) => ({ title: String(web.title).slice(0, 120), url: String(web.uri) }));
 
-  return {
+  const result = {
     ...metadata,
     sources,
     webSearchQueries: Array.isArray(grounding.webSearchQueries) ? grounding.webSearchQueries.map((value) => String(value)).slice(0, 5) : [],
     searchEntryPoint: grounding.searchEntryPoint?.renderedContent || null,
   };
+  if (metadataCache.size > 500) metadataCache.clear();
+  metadataCache.set(cacheKey, { value: result, expiresAt: Date.now() + CACHE_TTL_MS });
+  return result;
 }
 
 const server = http.createServer(async (req, res) => {
