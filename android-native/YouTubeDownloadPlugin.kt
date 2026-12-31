@@ -46,6 +46,21 @@ class YouTubeDownloadPlugin : Plugin() {
         }
     }
 
+    private fun isGoogleVideoHost(host: String): Boolean =
+        host == "googlevideo.com" || host.endsWith(".googlevideo.com")
+
+    private fun configureMediaConnection(connection: HttpURLConnection) {
+        connection.connectTimeout = 15000
+        connection.readTimeout = 60000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+        connection.setRequestProperty("Referer", "https://www.youtube.com/")
+        connection.setRequestProperty("Origin", "https://www.youtube.com")
+        connection.setRequestProperty("Accept", "*/*")
+        connection.setRequestProperty("Accept-Encoding", "identity")
+        connection.setRequestProperty("Connection", "keep-alive")
+    }
+
     private fun playlistServiceIntent(action: String, message: String? = null): Intent =
         Intent(getContext(), YouTubeDownloadService::class.java).apply {
             this.action = action
@@ -335,13 +350,14 @@ class YouTubeDownloadPlugin : Plugin() {
                     val connection = URL(raw).openConnection() as HttpURLConnection
                     activeDownloadConnection = connection
                     try {
-                        connection.connectTimeout = 15000
-                        connection.readTimeout = 60000
-                        connection.instanceFollowRedirects = true
-                        connection.setRequestProperty("User-Agent", "Mozilla/5.0")
-                        connection.setRequestProperty("Accept-Encoding", "identity")
+                        configureMediaConnection(connection)
                         val code = connection.responseCode
-                        if (code !in 200..299) throw IllegalStateException("$label stream returned HTTP $code")
+                        if (code !in 200..299) {
+                            val detail = runCatching {
+                                connection.errorStream?.bufferedReader()?.use { it.readText().take(240) }
+                            }.getOrNull().orEmpty()
+                            throw IllegalStateException("$label stream returned HTTP $code ${connection.responseMessage.orEmpty()} $detail".trim())
+                        }
                         BufferedInputStream(connection.inputStream).use { input ->
                             java.io.FileOutputStream(target).use { output ->
                                 val buffer = ByteArray(256 * 1024)
@@ -457,8 +473,8 @@ class YouTubeDownloadPlugin : Plugin() {
         val mimeType = requestedMime?.takeIf { it in setOf("video/mp4", "video/webm") }
             ?: if (extension == "webm") "video/webm" else "video/mp4"
         val uri = runCatching { Uri.parse(raw) }.getOrNull()
-        if (uri == null || uri.scheme != "https" || uri.host?.lowercase(Locale.ROOT)?.endsWith(".googlevideo.com") != true) {
-            call.reject("Invalid YouTube media stream URL.")
+        if (uri == null || uri.scheme != "https" || !isGoogleVideoHost(uri.host?.lowercase(Locale.ROOT).orEmpty())) {
+            call.reject("Invalid YouTube media stream URL (host: ${uri?.host ?: "missing"}).")
             return
         }
         thread(name = "NiceDownloader-stream") {
@@ -466,6 +482,8 @@ class YouTubeDownloadPlugin : Plugin() {
             var destination: Uri? = null
             var legacyDestination: java.io.File? = null
             try {
+                // A previous cancellation must never poison a new single-video download.
+                cancelActiveDownload = false
                 // Internal private staging keeps incomplete data out of the public Downloads folder.
                 val tempDirectory = java.io.File(getContext().filesDir, "NiceDownloaderTemp")
                 if (!tempDirectory.exists() && !tempDirectory.mkdirs()) throw IllegalStateException("Could not create internal temporary folder")
@@ -476,11 +494,8 @@ class YouTubeDownloadPlugin : Plugin() {
 
                 connection = URL(raw).openConnection() as HttpURLConnection
                 activeDownloadConnection = connection
-                connection.connectTimeout = 10000
-                connection.readTimeout = 30000
-                connection.instanceFollowRedirects = true
-                connection.setRequestProperty("User-Agent", "Mozilla/5.0")
-                connection.setRequestProperty("Accept-Encoding", "identity")
+                configureMediaConnection(connection)
+                connection.readTimeout = 60000
                 if (offset > 0L) connection.setRequestProperty("Range", "bytes=$offset-")
                 connection.connect()
 
@@ -490,11 +505,8 @@ class YouTubeDownloadPlugin : Plugin() {
                     connection.disconnect()
                     connection = URL(raw).openConnection() as HttpURLConnection
                     activeDownloadConnection = connection
-                    connection.connectTimeout = 10000
-                    connection.readTimeout = 30000
-                    connection.instanceFollowRedirects = true
-                    connection.setRequestProperty("User-Agent", "Mozilla/5.0")
-                    connection.setRequestProperty("Accept-Encoding", "identity")
+                    configureMediaConnection(connection)
+                    connection.readTimeout = 60000
                     connection.connect()
                     code = connection.responseCode
                     offset = 0L
