@@ -236,6 +236,18 @@ function parseAudiusArtists(payload: unknown): AudiusArtistProfile[] {
   return artists;
 }
 
+const ARTIST_SEARCH_STOP_WORDS = new Set([
+  'song', 'songs', 'music', 'soundtrack', 'original', 'film', 'audio',
+  'collection', 'compilation', 'record', 'records', 'discography', 'top',
+  'most', 'played', 'hits', 'hit',
+]);
+
+function artistSearchTokens(value: string): string[] {
+  return [...new Set(value.toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length > 2 && !ARTIST_SEARCH_STOP_WORDS.has(token)))];
+}
+
 export async function searchAudiusArtists(
   category: string,
   signal?: AbortSignal
@@ -260,12 +272,13 @@ export async function searchAudiusArtists(
   const unique = new Map<string, { artist: AudiusArtistProfile; relevance: number }>();
   for (const result of settled) {
     if (result.status !== 'fulfilled') continue;
-    const queryTokens = result.value.query.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length > 2);
+    const queryTokens = artistSearchTokens(result.value.query);
     for (const artist of result.value.artists) {
-      const profileText = (artist.name + ' ' + artist.handle).toLowerCase();
-      const exact = profileText.includes(result.value.query.toLowerCase()) ? 100 : 0;
-      const tokenMatches = queryTokens.filter((token) => profileText.includes(token)).length;
-      const relevance = exact + tokenMatches * 12;
+      const profileTokens = artistSearchTokens(artist.name + ' ' + artist.handle);
+      const profileText = ' ' + profileTokens.join(' ') + ' ';
+      const exactPhrase = queryTokens.length > 0 && profileText.includes(' ' + queryTokens.join(' ') + ' ');
+      const tokenMatches = queryTokens.filter((token) => profileTokens.includes(token)).length;
+      const relevance = (exactPhrase ? 80 : 0) + tokenMatches * 12;
       const current = unique.get(artist.id);
       if (!current || relevance > current.relevance || (relevance === current.relevance && artist.followerCount > current.artist.followerCount)) {
         unique.set(artist.id, { artist, relevance });
