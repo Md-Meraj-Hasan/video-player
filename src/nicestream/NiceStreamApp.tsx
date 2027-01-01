@@ -289,19 +289,26 @@ export default function NiceStreamApp() {
     setAudiusArtistError(null);
     setAudiusArtistTracks([]);
     const loadArtistCatalogues = async () => {
-      const [audiusResult, archiveResult] = await Promise.allSettled([
+      const isAttaullah = /attaullah|ataullah/i.test(
+        `${selectedAudiusArtist.name} ${selectedAudiusArtist.handle}`
+      );
+      const archiveNames = isAttaullah
+        ? ['Attaullah Khan', 'Attaullah Khan Esakhelvi', 'Attaullah Khan Niazi', 'Ataullah Khan']
+        : [selectedAudiusArtist.name];
+      const [audiusResult, ...archiveResults] = await Promise.allSettled([
         fetchAudiusArtistTracks(selectedAudiusArtist.id, controller.signal),
-        searchArchiveTracksDeep(selectedAudiusArtist.name, undefined, {
-          maxAutoPages: 3,
-          targetMinMatches: 10,
+        ...archiveNames.map((artistName) => searchArchiveTracksDeep(artistName, undefined, {
+          maxAutoPages: 2,
+          targetMinMatches: 8,
           rowsPerPage: 20,
           signal: controller.signal,
-        }),
+        })),
       ]);
       if (controller.signal.aborted) return;
       const combined: Track[] = [];
       const seen = new Set<string>();
-      for (const result of [audiusResult, archiveResult]) {
+      const catalogueResults = [audiusResult, ...archiveResults];
+      for (const result of catalogueResults) {
         if (result.status !== 'fulfilled') continue;
         const items = 'tracks' in result.value ? result.value.tracks : result.value;
         for (const track of items) {
@@ -312,7 +319,7 @@ export default function NiceStreamApp() {
         }
       }
       setAudiusArtistTracks(combined);
-      if (combined.length === 0 && audiusResult.status === 'rejected' && archiveResult.status === 'rejected') {
+      if (combined.length === 0 && catalogueResults.every((result) => result.status === 'rejected')) {
         setAudiusArtistError('Both online artist catalogues are temporarily unavailable.');
       }
     };
