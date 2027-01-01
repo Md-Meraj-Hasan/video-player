@@ -11,6 +11,24 @@ import {
 } from './searchWorkerPool';
 import { expandQueryVariants, normalizeSearchQuery, Track } from './types';
 
+// Alternate catalogue labels are folded into the user's existing category buttons.
+const CATEGORY_SEARCH_ALIASES: Record<string, string[]> = {
+  hindi: ['bollywood', 'hindi film songs', 'indian hindi music', 'film soundtrack', 'hindustani songs'],
+  urdu: ['pakistani music', 'urdu songs', 'pakistani songs', 'urdu ghazal', 'pakistani soundtrack', 'south asian music'],
+  gazal: ['ghazal', 'ghazals', 'urdu ghazal', 'pakistani ghazal', 'indian ghazal', 'semi classical', 'light classical'],
+  ghazal: ['gazal', 'ghazals', 'urdu ghazal', 'pakistani ghazal', 'indian ghazal', 'semi classical'],
+  qawwali: ['qawali', 'sufi qawwali', 'sufi music', 'devotional qawwali', 'pakistani qawwali', 'indian qawwali'],
+  sufi: ['sufiana', 'sufiyana', 'sufi kalam', 'sufi music', 'qawwali', 'devotional music'],
+  album: ['music album', 'audio collection', 'compilation', 'record collection', 'discography'],
+  movie: ['film songs', 'original soundtrack', 'ost', 'motion picture soundtrack', 'bollywood soundtrack', 'film music'],
+  popular: ['hits', 'chartbusters', 'top songs', 'trending music', 'most played'],
+  'hits everygreen': ['evergreen', 'oldies', 'golden oldies', 'classic hits', 'retro hits', 'sadabahar'],
+  best90s: ['1990s', '90s hits', 'retro hindi', '90s bollywood', '90s film songs'],
+  best20s: ['2000s', '2010s', '2020s', 'modern hindi', 'contemporary indian music'],
+  instruments: ['instrumental', 'instrumentals', 'karaoke', 'music only', 'background score', 'classical instrumental'],
+};
+
+
 async function fetchWithTimeout(
   url: string,
   timeoutMs = 10000,
@@ -499,6 +517,30 @@ export async function searchArchiveTracksDeep(
         );
       }
     }
+  }
+
+  // Search alternate names used by public catalogues under the selected NiceStream category.
+  if (startPage === 1 && !hasUserQuery && categoryAliases.length > 0 && !signal?.aborted) {
+    onProgress?.(`Searching alternate ${tag} catalogue labels in Internet Archive...`);
+    const aliasPages = await Promise.allSettled(
+      categoryAliases.slice(0, 8).map((alias) => fetchArchiveSearchPage(buildQuery(alias), 1, 18, signal))
+    );
+    const aliasDocs: ArchiveDocMeta[] = [];
+    for (const result of aliasPages) {
+      if (result.status !== 'fulfilled') continue;
+      for (const doc of result.value.docs) {
+        if (seenFolderIds.has(doc.identifier)) continue;
+        seenFolderIds.add(doc.identifier);
+        aliasDocs.push(doc);
+      }
+    }
+    await runWithConcurrency(aliasDocs, folderConcurrency, async (doc) => {
+      if (signal?.aborted) return;
+      const found = await resolveDocWithWorker(doc, '', false, signal);
+      const fresh = found.filter((track) => !seenUrls.has(track.streamUrl));
+      for (const track of fresh) { seenUrls.add(track.streamUrl); out.push(track); }
+      if (fresh.length && !signal?.aborted) onPartialTracks?.(fresh);
+    }, signal);
   }
 
   // Search AI-discovered aliases and metadata variants as independent Archive
