@@ -2568,7 +2568,16 @@ export default function NiceStreamApp() {
                     try {
                       const requestedArtistId = selectedAudiusArtist.id;
                       const nextOffset = audiusArtistNextOffset;
-                      const morePage = await fetchAudiusArtistTracksPage(requestedArtistId, undefined, nextOffset);
+                      const isYounusAlGohar = requestedArtistId === 'nicestream:younus-algohar';
+                      const morePage = isYounusAlGohar
+                        ? await searchAudiusTracksDeep('Younus AlGohar', undefined, {
+                            startOffset: nextOffset,
+                            maxAutoPages: 3,
+                            targetMinMatches: 12,
+                            limit: 24,
+                            additionalQueries: ['Yunus Al Gohar', 'Younus Al Gohar', 'Younus Gohar'],
+                          })
+                        : await fetchAudiusArtistTracksPage(requestedArtistId, undefined, nextOffset);
                       if (selectedAudiusArtistRef.current?.id !== requestedArtistId) return;
                       setAudiusArtistError(null);
                       setAudiusArtistTracks((previous) => {
@@ -2581,7 +2590,7 @@ export default function NiceStreamApp() {
                         });
                         return [...previous, ...additions];
                       });
-                      setAudiusArtistNextOffset(nextOffset + 100);
+                      setAudiusArtistNextOffset('nextOffset' in morePage ? morePage.nextOffset : nextOffset + 100);
                       setAudiusArtistHasMore(morePage.hasMore);
                     } catch (error) {
                       setAudiusArtistError(error instanceof Error ? error.message : 'Unable to load more artist songs.');
