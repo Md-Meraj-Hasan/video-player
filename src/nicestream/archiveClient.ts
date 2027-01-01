@@ -356,6 +356,7 @@ export async function searchArchiveTracksDeep(
 
   const effectiveTag = hasUserQuery ? undefined : tag;
   const q = buildQuery(query, effectiveTag);
+  const categoryAliases = !hasUserQuery ? (CATEGORY_SEARCH_ALIASES[(tag || '').trim().toLowerCase()] || []) : [];
   const effectiveQuery =
     query.trim() ||
     (effectiveTag && effectiveTag !== 'All' && effectiveTag !== 'Archive' && effectiveTag !== '320k'
