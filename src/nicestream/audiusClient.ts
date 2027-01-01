@@ -252,15 +252,20 @@ export async function searchAudiusArtists(
     .map((item) => item.artist);
 }
 
-export async function fetchAudiusArtistTracks(
+export interface AudiusArtistTracksPage {
+  tracks: Track[];
+  hasMore: boolean;
+}
+
+export async function fetchAudiusArtistTracksPage(
   artistId: string,
   signal?: AbortSignal,
   offset = 0
-): Promise<Track[]> {
+): Promise<AudiusArtistTracksPage> {
   const base = await resolveAudiusHost(signal);
   const id = encodeURIComponent(artistId);
   const request = async (apiBase: string) => fetchWithTimeout(
-    `${apiBase}/v1/users/${id}/tracks?app_name=${APP_NAME}&limit=100&offset=${Math.max(0, Math.floor(offset))}`,
+    apiBase + '/v1/users/' + id + '/tracks?app_name=' + APP_NAME + '&limit=100&offset=' + Math.max(0, Math.floor(offset)),
     12000,
     signal
   );
@@ -270,8 +275,20 @@ export async function fetchAudiusArtistTracks(
     response = await request(DEFAULT_AUDIUS_BASE);
     usedBase = DEFAULT_AUDIUS_BASE;
   }
-  if (!response.ok) throw new Error(`Audius artist tracks HTTP ${response.status}`);
-  return parseAudiusTracks(await response.json(), usedBase);
+  if (!response.ok) throw new Error('Audius artist tracks HTTP ' + response.status);
+  const payload = await response.json();
+  const rawCount = payload && typeof payload === 'object' && Array.isArray((payload as { data?: unknown }).data)
+    ? (payload as { data: unknown[] }).data.length
+    : 0;
+  return { tracks: parseAudiusTracks(payload, usedBase), hasMore: rawCount === 100 };
+}
+
+export async function fetchAudiusArtistTracks(
+  artistId: string,
+  signal?: AbortSignal,
+  offset = 0
+): Promise<Track[]> {
+  return (await fetchAudiusArtistTracksPage(artistId, signal, offset)).tracks;
 }
 
 export interface AudiusPlaylistCollection {
