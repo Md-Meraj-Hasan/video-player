@@ -315,7 +315,7 @@ export async function searchAudiusTracksDeep(
     const settled = await Promise.allSettled(
       pageJobs.map(async ({ query: searchQuery, pageOffset }) => {
         const res = await fetchAudiusQuery(base, searchQuery, perQuery, pageOffset, signal);
-        const fresh = await filterAndRankInWorker(res.tracks, effectiveFilter, signal);
+        const fresh = res.tracks;
         const unique: Track[] = [];
         for (const t of fresh) {
           if (seen.has(t.id)) continue;
@@ -350,7 +350,7 @@ export async function searchAudiusTracksDeep(
     const settled = await Promise.allSettled(
       offsets.map(async (pageOffset) => {
         const res = await fetchAudiusQuery(base, singleQ, limit, pageOffset, signal);
-        const fresh = await filterAndRankInWorker(res.tracks, effectiveFilter, signal);
+        const fresh = res.tracks;
         const unique: Track[] = [];
         for (const t of fresh) {
           if (seen.has(t.id)) continue;
@@ -393,7 +393,7 @@ export async function searchAudiusTracksDeep(
     await Promise.allSettled(
       fallbackQueries.map(async (fq) => {
         const res = await fetchAudiusQuery(base, fq, 20, 0, signal);
-        const fresh = await filterAndRankInWorker(res.tracks, effectiveFilter, signal);
+        const fresh = res.tracks;
         const unique: Track[] = [];
         for (const t of fresh) {
           if (seen.has(t.id)) continue;
