@@ -2406,7 +2406,7 @@ export default function NiceStreamApp() {
               ) : audiusArtistTracks.length ? (
                 <>
                   {audiusArtistTracks.map((track, index) => (
-                    <button key={track.id} type="button" onClick={() => playTrack(track, audiusArtistTracks, 'default')} className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-slate-500/10 ${currentTrack?.id === track.id ? 'text-[#ff4d5a]' : ''}`}>
+                    <button key={`${track.source}:${track.id}`} type="button" onClick={() => playTrack(track, audiusArtistTracks, 'default')} className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-slate-500/10 ${currentTrack?.id === track.id ? 'text-[#ff4d5a]' : ''}`}>
                       <span className="w-5 shrink-0 text-center text-[10px] text-slate-500">{index + 1}</span>
                       <TrackArtwork url={track.artworkUrl} title={track.title} size="sm" />
                       <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{track.title}</span><span className="block truncate text-[10px] text-slate-500">{track.artist}</span></span>
