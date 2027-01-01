@@ -71,7 +71,7 @@ function buildQuery(query: string, tag?: string): string {
 
   const artistTag = !cleanQ ? ["sabbir kumar","kishore kumar","altaf raza","agam kumar nigam","sonu nigam","himesh reshammiya","kumar sanu","udit narayan","mohammed rafi","mukesh","babul supriyo","abhijeet bhattacharya","mika singh","mohit chauhan","shaan","lucky ali","attaullah khan"].find((name) => name === effectiveLower) : undefined;
   if (artistTag) {
-    const artistPhrase = artistTag.replace(/\\s+/g, ' ');
+    const artistPhrase = artistTag.replace(/\s+/g, ' ');
     if (artistTag === 'attaullah khan') {
       parts.push('(title:("attaullah khan" OR "ataullah khan" OR "attaullah khan esakhelvi" OR "attaullah khan niazi") OR creator:("attaullah khan" OR "ataullah khan" OR "attaullah khan esakhelvi" OR "attaullah khan niazi") OR subject:("attaullah khan" OR "ataullah khan"))');
     } else {
@@ -270,7 +270,7 @@ export async function searchArchiveCollectionFolders(
     if (seen.has(doc.identifier)) return false;
     seen.add(doc.identifier);
     const metadata = normalizeSearchQuery([doc.title, doc.creator, ...doc.subjects].join(' '));
-    return cleanQuery.split(/\\s+/).filter(Boolean).every((term) => metadata.includes(term));
+    return cleanQuery.split(/\s+/).filter(Boolean).every((term) => metadata.includes(term));
   }).slice(0, 40);
 }
 
