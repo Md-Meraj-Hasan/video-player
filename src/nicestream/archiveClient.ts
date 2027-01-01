@@ -167,6 +167,7 @@ export interface ArchiveSearchOptions {
   signal?: AbortSignal;
   onProgress?: (msg: string) => void;
   onPartialTracks?: (tracks: Track[]) => void;
+  additionalQueries?: string[];
 }
 
 async function fetchArchiveSearchPage(
@@ -477,6 +478,40 @@ export async function searchArchiveTracksDeep(
           signal
         );
       }
+    }
+  }
+
+  // Search AI-discovered aliases and metadata variants as independent Archive
+  // queries. This is a true remote retrieval pass, not only local fuzzy ranking.
+  if (startPage === 1 && hasUserQuery && options.additionalQueries?.length && !signal?.aborted) {
+    const variants = [...new Set(options.additionalQueries
+      .map((value) => value.trim())
+      .filter((value) => value.length >= 3 && normalizeSearchQuery(value) !== normalizeSearchQuery(query)))]
+      .slice(0, 6);
+    if (variants.length) {
+      onProgress?.(`Deep searching ${variants.length} AI title/artist/album variants in Internet Archive...`);
+      const variantPages = await Promise.allSettled(
+        variants.map((variant) => fetchArchiveSearchPage(buildQuery(variant), 1, 20, signal))
+      );
+      const variantDocs: ArchiveDocMeta[] = [];
+      for (const result of variantPages) {
+        if (result.status !== 'fulfilled') continue;
+        for (const doc of result.value.docs) {
+          if (seenFolderIds.has(doc.identifier)) continue;
+          seenFolderIds.add(doc.identifier);
+          variantDocs.push(doc);
+        }
+      }
+      await runWithConcurrency(variantDocs, folderConcurrency, async (doc) => {
+        if (signal?.aborted) return;
+        const found = await resolveDocWithWorker(doc, '', false, signal);
+        const fresh = found.filter((track) => !seenUrls.has(track.streamUrl));
+        for (const track of fresh) {
+          seenUrls.add(track.streamUrl);
+          out.push(track);
+        }
+        if (fresh.length && !signal?.aborted) onPartialTracks?.(fresh);
+      }, signal);
     }
   }
 
