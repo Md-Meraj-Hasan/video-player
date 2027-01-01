@@ -529,7 +529,7 @@ export default function NiceStreamApp() {
       });
       if (evergreenRadioRef.current && selectedTag === 'hits everygreen' && !debouncedQuery && filteredFresh.length > 0) {
         setQueue((prevQueue) => {
-          const seenIds = new Set(prevQueue.map((t) => t.id));
+          const seenIds = new Set(prevQueue.map(trackIdentity));
           const seenUrls = new Set(prevQueue.map((t) => t.streamUrl));
           const additions = filteredFresh.filter((t) => !seenIds.has(trackIdentity(t)) && !seenUrls.has(t.streamUrl));
           return additions.length > 0 ? [...prevQueue, ...additions] : prevQueue;
@@ -2419,7 +2419,7 @@ export default function NiceStreamApp() {
                       <span className="w-5 shrink-0 text-center text-[10px] text-slate-500">{index + 1}</span>
                       <TrackArtwork url={track.artworkUrl} title={track.title} size="sm" />
                       <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{track.title}</span><span className="block truncate text-[10px] text-slate-500">{track.artist}</span></span>
-                      {currentTrack?.source === track.source && currentTrack?.source === track.source && currentTrack?.source === track.source && currentTrack?.id === track.id && isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                      {currentTrack?.source === track.source && currentTrack?.id === track.id && isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                     </button>
                   ))}
                   {audiusArtistError && <div className="mx-2 my-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-600">{audiusArtistError}</div>}
