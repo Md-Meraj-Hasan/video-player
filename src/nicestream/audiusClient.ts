@@ -245,6 +245,10 @@ export async function searchAudiusArtists(
     if (!response.ok) throw new Error('Audius artists HTTP ' + response.status);
     return { query, artists: parseAudiusArtists(await response.json()), apiBase };
   }));
+  if (settled.length && settled.every((result) => result.status === 'rejected')) {
+    const failure = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+    throw new Error(failure?.reason instanceof Error ? failure.reason.message : 'All Audius artist search requests failed.');
+  }
   const unique = new Map<string, { artist: AudiusArtistProfile; relevance: number }>();
   for (const result of settled) {
     if (result.status !== 'fulfilled') continue;
@@ -377,6 +381,10 @@ export async function searchAudiusPlaylists(
     if (!response.ok) throw new Error(`Audius playlists HTTP ${response.status}`);
     return parseAudiusPlaylistCollections(await response.json());
   }));
+  if (settled.length && settled.every((result) => result.status === 'rejected')) {
+    const failure = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+    throw new Error(failure?.reason instanceof Error ? failure.reason.message : 'All Audius playlist search requests failed.');
+  }
   const unique = new Map<string, AudiusPlaylistCollection>();
   for (const result of settled) {
     if (result.status !== 'fulfilled') continue;
