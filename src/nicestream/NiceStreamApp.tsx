@@ -118,7 +118,7 @@ function artistCatalogueDuplicateKey(track: Track): string {
   const versionText = `${track.title} ${track.tags.join(' ')}`;
   // Keep separately labelled performances/edits instead of collapsing them
   // into the studio/original recording with the same title and artist.
-  if (/\\b(live|remix|unplugged|acoustic|instrumental|karaoke|cover|sped[ -]?up|slowed|reverb|extended|radio[ -]?edit|dj[ -]?mix)\\b/i.test(versionText)) {
+  if (/\b(live|remix|unplugged|acoustic|instrumental|karaoke|cover|sped[ -]?up|slowed|reverb|extended|radio[ -]?edit|dj[ -]?mix)\b/i.test(versionText)) {
     return url ? `url:${url}` : `id:${track.source}:${track.id}`;
   }
   if (title && artist && !/^(unknownartist|variousartists|independentartist|nicestream)$/.test(artist)) {
