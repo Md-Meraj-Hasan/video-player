@@ -2486,7 +2486,7 @@ export default function NiceStreamApp() {
                     setArchiveArtistLoadingMore(true);
                     try {
                       const results = await Promise.allSettled(pendingPages.map((page) => searchArchiveTracksDeep(page.query, undefined, { startPage: page.nextPage, maxAutoPages: 3, targetMinMatches: 12, rowsPerPage: 24 })));
-                      if (selectedAudiusArtist?.id !== artistId) return;
+                      if (selectedAudiusArtistRef.current?.id !== artistId) return;
                       const additions: Track[] = [];
                       const seen = new Set(audiusArtistTracks.map(artistCatalogueDuplicateKey));
                       results.forEach((result) => {
@@ -2509,7 +2509,9 @@ export default function NiceStreamApp() {
                     } catch (error) {
                       setAudiusArtistError(error instanceof Error ? error.message : 'Unable to load more Archive songs.');
                     } finally {
-                      setArchiveArtistLoadingMore(false);
+                      if (selectedAudiusArtistRef.current?.id === artistId) {
+                        setArchiveArtistLoadingMore(false);
+                      }
                     }
                   }}
                   className="my-2 w-full rounded-xl border border-slate-500/30 px-3 py-2 text-xs font-semibold disabled:opacity-50"
