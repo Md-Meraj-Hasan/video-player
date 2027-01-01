@@ -176,6 +176,7 @@ export interface AudiusSearchOptions {
   signal?: AbortSignal;
   onProgress?: (msg: string) => void;
   onPartialTracks?: (tracks: Track[]) => void;
+  additionalQueries?: string[];
 }
 
 export async function searchAudiusTracksDeep(
@@ -276,6 +277,17 @@ export async function searchAudiusTracksDeep(
     queryBatch = [normalizedQ, ...terms.filter((term) => term !== normalizedQ)];
   } else {
     queryBatch = [cleanTag];
+  }
+
+  // Feed AI-discovered titles, aliases, artist/title and album/title variants
+  // into the provider itself, not just into the final client-side ranker.
+  if (normalizedQ && options.additionalQueries?.length) {
+    queryBatch = [...new Set([
+      ...queryBatch,
+      ...options.additionalQueries
+        .map((value) => normalizeSearchQuery(value))
+        .filter((value) => value.length >= 3),
+    ])].slice(0, 8);
   }
 
   const maxAutoPages = options.maxAutoPages ?? (normalizedQ && queryBatch.length === 1 ? 4 : 1);
