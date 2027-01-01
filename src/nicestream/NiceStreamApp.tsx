@@ -334,6 +334,15 @@ export default function NiceStreamApp() {
       ? searchAudiusTracksDeep(searchQuery, effectiveTag, {
           startOffset: append ? audiusCursorRef.current.offset : 0,
           maxAutoPages: append ? 2 : searchQuery ? 4 : 1,
+          additionalQueries: !append ? [
+            ...(metadataResult?.queries || []),
+            ...(metadataResult?.candidates || []).flatMap((candidate) => [
+              candidate.title,
+              candidate.artist && candidate.title ? `${candidate.artist} ${candidate.title}` : '',
+              candidate.album && candidate.title ? `${candidate.title} ${candidate.album}` : '',
+              ...(candidate.aliases || []),
+            ]),
+          ].filter(Boolean) : [],
           targetMinMatches: append ? 10 : 8,
           limit: 25,
           signal: controller.signal,
@@ -346,6 +355,15 @@ export default function NiceStreamApp() {
       ? searchArchiveTracksDeep(searchQuery, effectiveTag, {
           startPage: append ? archiveCursorRef.current.page : 1,
           maxAutoPages: append ? 3 : searchQuery ? 6 : 2,
+          additionalQueries: !append ? [
+            ...(metadataResult?.queries || []),
+            ...(metadataResult?.candidates || []).flatMap((candidate) => [
+              candidate.title,
+              candidate.artist && candidate.title ? `${candidate.artist} ${candidate.title}` : '',
+              candidate.album && candidate.title ? `${candidate.title} ${candidate.album}` : '',
+              ...(candidate.aliases || []),
+            ]),
+          ].filter(Boolean) : [],
           targetMinMatches: append ? 12 : searchQuery ? 12 : 8,
           rowsPerPage: 18,
           signal: controller.signal,
@@ -419,7 +437,7 @@ export default function NiceStreamApp() {
     setScanProgress(null);
     setIsLoading(false);
     setIsLoadingMore(false);
-  }, [debouncedQuery, metadataSearchQuery, selectedTag, isLoadingMore, showNotice]);
+  }, [debouncedQuery, metadataSearchQuery, metadataResult, selectedTag, isLoadingMore, showNotice]);
 
   useEffect(() => {
     void loadCatalog(false);
