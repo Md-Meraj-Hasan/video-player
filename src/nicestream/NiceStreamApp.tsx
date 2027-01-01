@@ -520,8 +520,8 @@ export default function NiceStreamApp() {
         const seenUrls = new Set<string>();
         const merged: Track[] = [];
         for (const t of [...baseList, ...filteredFresh]) {
-          if (seenIds.has(t.id) || seenUrls.has(t.streamUrl)) continue;
-          seenIds.add(t.id);
+          if (seenIds.has(trackIdentity(t)) || seenUrls.has(t.streamUrl)) continue;
+          seenIds.add(trackIdentity(t));
           seenUrls.add(t.streamUrl);
           merged.push(t);
         }
