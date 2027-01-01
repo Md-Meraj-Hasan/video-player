@@ -237,6 +237,22 @@ function openAudioPopover(id){const el=$(id),wasOpen=!el.hidden;closeAudioPopove
 function syncSpeedUI(){$('#speedLabel').textContent=playbackSpeed.toFixed(1)+'×';$('#speedOptions').innerHTML=speedSteps.map(v=>`<button class="${v===playbackSpeed?'selected':''}" data-speed="${v}">${v.toFixed(1)}×</button>`).join('');$('#speedOptions').querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>setPlaybackSpeed(+b.dataset.speed))}
 async function setPlaybackSpeed(v){playbackSpeed=Math.min(1.5,Math.max(0.5,+v||1));try{if(nativePlayback)await NativePlayer.setPlaybackSpeed({speed:playbackSpeed});else audio.playbackRate=playbackSpeed;syncSpeedUI();closeAudioPopovers();toast('Speed '+playbackSpeed.toFixed(1)+'×')}catch(e){console.error(e);toast('Speed change failed')}}
 $('#speedBtn').onclick=()=>openAudioPopover('#speedPopover');
+let stereoWidth=0;
+function syncStereoUI(){
+  const slider=$('#stereoWidth'),label=$('#stereoLabel'),note=$('#stereoNote');
+  if(slider)slider.value=String(stereoWidth);
+  if(label)label.textContent=stereoWidth===0?'Original stereo':stereoWidth<350?'Subtle width':stereoWidth<700?'Wide stereo':'Max width';
+  if(note)note.textContent=stereoWidth===0?'Original stereo · no artificial widening':`Stereo widening: ${Math.round(stereoWidth/10)}% · may vary by device and headphones`;
+}
+$('#stereoBtn').onclick=()=>openAudioPopover('#stereoPopover');
+$('#stereoWidth').oninput=async e=>{
+  stereoWidth=Math.max(0,Math.min(1000,Number(e.target.value)||0));
+  syncStereoUI();
+  if(!nativePlayback||!Capacitor.isNativePlatform())return;
+  try{await NativePlayer.setStereoWidth({strength:stereoWidth});}
+  catch(error){console.error('Stereo width update failed',error);toast('Stereo setting is unavailable on this device.');}
+};
+syncStereoUI();
 const eqPresetNames={normal:'Normal',dance:'Dance',classic:'Classic',jazz:'Jazz',pop:'Pop',rock:'Rock',flat:'Flat','bass-boost':'Bass Boost'};
 let eqAvailablePresets=[];
 function renderEqualizerPresets(){
