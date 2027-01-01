@@ -466,15 +466,14 @@ export function isRelevantMusicTrack(track: Track, rawQuery: string): boolean {
     );
   }
 
-  // Match each meaningful word anywhere in title, artist, album, or source tags.
-  // This supports words in any order and fragments from the middle/end of a word.
+  // Accept all meaningful query words wherever they occur in title, artist or tags.
   const allFields = normalizeSearchQuery(`${title} ${artist} ${tags}`);
   const allCompactFields = compactAlphaNum(allFields);
   const anywhereTerms = expandSearchTerms(cleanQ).filter((term) => term.length >= 3);
   if (anywhereTerms.length > 0 && anywhereTerms.every((term) => {
     const compactTerm = compactAlphaNum(term);
     return allFields.includes(term) || (compactTerm.length >= 3 && allCompactFields.includes(compactTerm));
-  })) score += 75 + anywhereTerms.length * 24;
+  })) return true;
 
   // Exact or spaceless full phrase match catches titles like "TumHiHo" / "LagJaGale" / "ChupkeChupke".
   const compactQ = compactAlphaNum(cleanQ);
