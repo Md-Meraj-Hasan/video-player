@@ -132,7 +132,27 @@ export async function getCachedBlobUrl(track: Track): Promise<string | null> {
       req.onerror = () => reject(req.error);
     });
     db.close();
-    if (!blob || blob.size === 0) return null;
+    if (!blob || blob.size === 0) {
+      // Keep previously cached tracks playable after upgrading to provider-safe keys.
+      const legacyDb = await openCacheDb();
+      const legacyBlob = await new Promise<Blob | undefined>((resolve, reject) => {
+        const tx = legacyDb.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(track.id);
+        req.onsuccess = () => resolve(req.result as Blob | undefined);
+        req.onerror = () => reject(req.error);
+      });
+      legacyDb.close();
+      if (!legacyBlob || legacyBlob.size === 0) return null;
+      const migrateDb = await openCacheDb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = migrateDb.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(legacyBlob, getTrackCacheKey(track));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      migrateDb.close();
+      return URL.createObjectURL(legacyBlob);
+    }
     return URL.createObjectURL(blob);
   } catch {
     return null;
@@ -145,6 +165,7 @@ export async function deleteCachedTrack(track: Track): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(IDB_STORE, 'readwrite');
       tx.objectStore(IDB_STORE).delete(getTrackCacheKey(track));
+      tx.objectStore(IDB_STORE).delete(track.id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
