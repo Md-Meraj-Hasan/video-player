@@ -269,9 +269,17 @@ export async function fetchAudiusArtistTracksPage(
     12000,
     signal
   );
-  let response = await request(base);
+  let response: Response;
   let usedBase = base;
-  if (!response.ok && base !== DEFAULT_AUDIUS_BASE) {
+  try {
+    response = await request(base);
+  } catch (error) {
+    if (base === DEFAULT_AUDIUS_BASE || signal?.aborted) throw error;
+    // A discovered gateway can go offline or fail DNS; retry the public gateway.
+    response = await request(DEFAULT_AUDIUS_BASE);
+    usedBase = DEFAULT_AUDIUS_BASE;
+  }
+  if (!response.ok && base !== DEFAULT_AUDIUS_BASE && usedBase !== DEFAULT_AUDIUS_BASE) {
     response = await request(DEFAULT_AUDIUS_BASE);
     usedBase = DEFAULT_AUDIUS_BASE;
   }
