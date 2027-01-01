@@ -27,7 +27,7 @@ import {
   Check,
 } from 'lucide-react';
 import { searchArchiveTracksDeep } from './archiveClient';
-import { fetchAudiusPlaylistTracks, searchAudiusPlaylists, searchAudiusTracksDeep, type AudiusPlaylistCollection } from './audiusClient';
+import { fetchAudiusPlaylistTracks, searchAudiusArtists, searchAudiusPlaylists, searchAudiusTracksDeep, type AudiusArtistProfile, type AudiusPlaylistCollection } from './audiusClient';
 import { discoverSongMetadata, getCanonicalSongSearchQuery, type SongMetadataResult } from './songMetadataClient';
 import ArchiveFolderModal from './ArchiveFolderModal';
 import { fetchRelatedTracks } from './relatedRadio';
@@ -138,6 +138,8 @@ export default function NiceStreamApp() {
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [playlistModalTrack, setPlaylistModalTrack] = useState<Track | null>(null);
   const [openFolderId, setOpenFolderId] = useState<string | null>(null);
+  const [audiusArtists, setAudiusArtists] = useState<AudiusArtistProfile[]>([]);
+  const [audiusArtistsLoading, setAudiusArtistsLoading] = useState(false);
   const [audiusCollections, setAudiusCollections] = useState<AudiusPlaylistCollection[]>([]);
   const [audiusCollectionsLoading, setAudiusCollectionsLoading] = useState(false);
   const [selectedAudiusCollection, setSelectedAudiusCollection] = useState<AudiusPlaylistCollection | null>(null);
@@ -206,6 +208,26 @@ export default function NiceStreamApp() {
       .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title))
       .slice(0, 18);
   }, [tracks, selectedTag, debouncedQuery]);
+
+  useEffect(() => {
+    if (activeTab !== 'home' || selectedTag === 'All' || debouncedQuery.trim()) {
+      setAudiusArtists([]);
+      return;
+    }
+    const controller = new AbortController();
+    setAudiusArtistsLoading(true);
+    searchAudiusArtists(selectedTag, controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setAudiusArtists(items);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAudiusArtists([]);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAudiusArtistsLoading(false);
+      });
+    return () => controller.abort();
+  }, [activeTab, selectedTag, debouncedQuery]);
 
   useEffect(() => {
     if (activeTab !== 'home' || selectedTag === 'All' || debouncedQuery.trim()) {
@@ -1347,6 +1369,42 @@ export default function NiceStreamApp() {
                           {artist} <span className="ml-1 text-slate-500">{count}</span>
                         </button>
                       ))}
+                    </div>
+                  </div>
+                )}
+                {selectedTag !== 'All' && !debouncedQuery && (
+                  <div className={`border-t px-2.5 py-2 ${isDark ? 'border-[#292935]' : 'border-slate-200'}`}>
+                    <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      <Music className="h-3 w-3" /> Online Audius artists in {selectedTag}
+                      {audiusArtistsLoading && <span className="normal-case font-normal">· finding artists…</span>}
+                    </div>
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                      {audiusArtists.map((artist) => (
+                        <button key={artist.id} type="button"
+                          onClick={() => {
+                            setSearchInput(artist.name);
+                            setDebouncedQuery(artist.name);
+                            setMetadataSearchQuery('');
+                            setMetadataResult(null);
+                            setMetadataError(null);
+                          }}
+                          className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${isDark ? 'border-[#30303d] bg-[#1b1b25] text-slate-300 hover:border-[#ff4d5a] hover:text-white' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#ff4d5a]'}`}
+                          title={artist.handle ? `@${artist.handle} · ${artist.followerCount.toLocaleString()} followers` : `Search songs by ${artist.name}`}>
+                          {artist.name}
+                        </button>
+                      ))}
+                      {['gazal', 'ghazal', 'urdu', 'qawwali'].includes(selectedTag.toLowerCase()) && !audiusArtists.some((artist) => /attaullah|ataullah/i.test(artist.name)) && (
+                        <button type="button"
+                          onClick={() => {
+                            setSearchInput('Attaullah Khan');
+                            setDebouncedQuery('Attaullah Khan');
+                            setMetadataSearchQuery('');
+                            setMetadataResult(null);
+                            setMetadataError(null);
+                          }}
+                          className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${isDark ? 'border-[#ff4d5a]/60 bg-[#281b22] text-white' : 'border-[#ff4d5a]/50 bg-rose-50 text-rose-700'}`}
+                          title="Search Attaullah Khan songs across online music sources">Attaullah Khan</button>
+                      )}
                     </div>
                   </div>
                 )}
