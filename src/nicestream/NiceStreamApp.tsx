@@ -146,6 +146,8 @@ export default function NiceStreamApp() {
   const [audiusArtistLoadingMore, setAudiusArtistLoadingMore] = useState(false);
   const [audiusArtistHasMore, setAudiusArtistHasMore] = useState(false);
   const [audiusArtistNextOffset, setAudiusArtistNextOffset] = useState(100);
+  const [archiveArtistPages, setArchiveArtistPages] = useState<Array<{ query: string; nextPage: number; hasMore: boolean }>>([]);
+  const [archiveArtistLoadingMore, setArchiveArtistLoadingMore] = useState(false);
   const [audiusArtistError, setAudiusArtistError] = useState<string | null>(null);
   const [audiusCollections, setAudiusCollections] = useState<AudiusPlaylistCollection[]>([]);
   const [audiusCollectionsLoading, setAudiusCollectionsLoading] = useState(false);
@@ -293,6 +295,7 @@ export default function NiceStreamApp() {
     setAudiusArtistTracks([]);
     setAudiusArtistHasMore(false);
     setAudiusArtistNextOffset(100);
+    setArchiveArtistPages([]);
     const loadArtistCatalogues = async () => {
       const isAttaullah = /attaullah|ataullah/i.test(
         `${selectedAudiusArtist.name} ${selectedAudiusArtist.handle}`
@@ -324,6 +327,7 @@ export default function NiceStreamApp() {
         }
       }
       setAudiusArtistTracks(combined);
+      setArchiveArtistPages(archiveResults.flatMap((result, index) => result.status === 'fulfilled' ? [{ query: archiveNames[index], nextPage: result.value.nextPage, hasMore: result.value.hasMore }] : []));
       const firstPageFull = audiusResult.status === 'fulfilled' && audiusResult.value.length === 100;
       setAudiusArtistHasMore(firstPageFull);
       setAudiusArtistNextOffset(firstPageFull ? 100 : 0);
@@ -2395,6 +2399,49 @@ export default function NiceStreamApp() {
                 ))
               ) : (
                 <div className="p-5 text-center text-xs text-slate-500">No playable tracks were returned by either online artist catalogue.</div>
+              )}
+              {archiveArtistPages.some((page) => page.hasMore) && !audiusArtistLoading && (
+                <button
+                  type="button"
+                  disabled={archiveArtistLoadingMore}
+                  onClick={async () => {
+                    if (archiveArtistLoadingMore) return;
+                    const artistId = selectedAudiusArtist?.id;
+                    if (!artistId) return;
+                    const pendingPages = archiveArtistPages.filter((page) => page.hasMore);
+                    if (!pendingPages.length) return;
+                    setArchiveArtistLoadingMore(true);
+                    try {
+                      const results = await Promise.allSettled(pendingPages.map((page) => searchArchiveTracksDeep(page.query, undefined, { startPage: page.nextPage, maxAutoPages: 2, targetMinMatches: 8, rowsPerPage: 20 })));
+                      if (selectedAudiusArtist?.id !== artistId) return;
+                      const additions: Track[] = [];
+                      const seen = new Set(audiusArtistTracks.map((track) => track.streamUrl || track.id));
+                      results.forEach((result) => {
+                        if (result.status !== 'fulfilled') return;
+                        for (const track of result.value.tracks) {
+                          const key = track.streamUrl || track.id;
+                          if (seen.has(key)) continue;
+                          seen.add(key);
+                          additions.push(track);
+                        }
+                      });
+                      if (additions.length) setAudiusArtistTracks((previous) => [...previous, ...additions]);
+                      setArchiveArtistPages((previous) => previous.map((page) => {
+                        const index = pendingPages.findIndex((item) => item.query === page.query);
+                        const result = index >= 0 ? results[index] : null;
+                        return result?.status === 'fulfilled' ? { ...page, nextPage: result.value.nextPage, hasMore: result.value.hasMore } : page;
+                      }));
+                      if (!additions.length && results.every((result) => result.status === 'rejected')) setAudiusArtistError('Internet Archive could not load more songs. Try again.');
+                    } catch (error) {
+                      setAudiusArtistError(error instanceof Error ? error.message : 'Unable to load more Archive songs.');
+                    } finally {
+                      setArchiveArtistLoadingMore(false);
+                    }
+                  }}
+                  className="my-2 w-full rounded-xl border border-slate-500/30 px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                >
+                  {archiveArtistLoadingMore ? 'Loading more Archive songs…' : 'Load more Internet Archive songs'}
+                </button>
               )}
               {audiusArtistHasMore && !audiusArtistLoading && (
                 <button
