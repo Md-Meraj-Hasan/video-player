@@ -268,7 +268,12 @@ export async function searchAudiusTracksDeep(
   } else if (lowerEffective === 'ghazal') {
     queryBatch = ['urdu ghazal', 'jagjit singh', 'mehdi hassan', 'ghulam ali'];
   } else if (normalizedQ) {
-    queryBatch = [normalizedQ];
+    // Search the full phrase plus its strongest words independently. Remote
+    // providers often tokenize phrase searches too strictly, hiding valid tracks.
+    const terms = [...new Set(normalizedQ.split(/\\s+/).filter((term) => term.length >= 4))]
+      .sort((left, right) => right.length - left.length)
+      .slice(0, 2);
+    queryBatch = [normalizedQ, ...terms.filter((term) => term !== normalizedQ)];
   } else {
     queryBatch = [cleanTag];
   }
