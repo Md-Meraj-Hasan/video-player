@@ -2485,8 +2485,8 @@ export default function NiceStreamApp() {
         </div>
       )}
       {selectedAudiusArtist && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3">
-          <div className={`flex max-h-[86vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border ${isDark ? 'border-[#30303d] bg-[#15151e] text-white' : 'border-slate-200 bg-white text-slate-900'}`}>
+        <section className="mt-3 w-full min-w-0">
+          <div className={`flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border ${isDark ? 'border-[#30303d] bg-[#15151e] text-white' : 'border-slate-200 bg-white text-slate-900'}`}>
             <div className="flex items-center justify-between gap-3 border-b border-slate-500/20 px-4 py-3">
               <div className="min-w-0">
                 <h3 className="truncate text-sm font-bold">{selectedAudiusArtist.name}</h3>
@@ -2494,7 +2494,7 @@ export default function NiceStreamApp() {
               </div>
               <button type="button" onClick={() => setSelectedAudiusArtist(null)} className="rounded-lg p-2 text-slate-400 hover:text-current" aria-label="Close artist songs"><X className="h-4 w-4" /></button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-2">
+            <div className="max-h-[65vh] min-h-0 overflow-y-auto p-2">
               {audiusArtistLoading ? (
                 <div className="p-5 text-center text-xs text-slate-500">Loading artist songs…</div>
               ) : audiusArtistTracks.length ? (
@@ -2607,7 +2607,7 @@ export default function NiceStreamApp() {
               )}
             </div>
           </div>
-        </div>
+        </section>
       )}
 
       {selectedAudiusCollection && (
