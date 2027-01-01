@@ -339,14 +339,25 @@ export default function NiceStreamApp() {
     setAudiusArtistNextOffset(100);
     setArchiveArtistPages([]);
     const loadArtistCatalogues = async () => {
-      const isAttaullah = /attaullah|ataullah/i.test(
-        `${selectedAudiusArtist.name} ${selectedAudiusArtist.handle}`
-      );
+      const artistIdentity = `${selectedAudiusArtist.name} ${selectedAudiusArtist.handle}`;
+      const isAttaullah = /attaullah|ataullah/i.test(artistIdentity);
+      const isYounusAlGohar = selectedAudiusArtist.id === 'nicestream:younus-algohar' || /younus|yunus/i.test(artistIdentity) && /gohar/i.test(artistIdentity);
       const archiveNames = isAttaullah
         ? ['Attaullah Khan', 'Attaullah Khan Esakhelvi', 'Attaullah Khan Niazi', 'Ataullah Khan']
-        : [selectedAudiusArtist.name];
+        : isYounusAlGohar
+          ? ['Younus AlGohar', 'Yunus Al Gohar', 'Younus Al Gohar', 'Younus Gohar']
+          : [selectedAudiusArtist.name];
+      const audiusRequest = isYounusAlGohar
+        ? searchAudiusTracksDeep('Younus AlGohar', undefined, {
+            maxAutoPages: 4,
+            targetMinMatches: 12,
+            limit: 24,
+            signal: controller.signal,
+            additionalQueries: ['Yunus Al Gohar', 'Younus Al Gohar', 'Younus Gohar'],
+          })
+        : fetchAudiusArtistTracksPage(selectedAudiusArtist.id, controller.signal);
       const [audiusResult, ...archiveResults] = await Promise.allSettled([
-        fetchAudiusArtistTracksPage(selectedAudiusArtist.id, controller.signal),
+        audiusRequest,
         ...archiveNames.map((artistName) => searchArchiveTracksDeep(artistName, undefined, {
           maxAutoPages: 4,
           targetMinMatches: 12,
@@ -372,7 +383,9 @@ export default function NiceStreamApp() {
       setArchiveArtistPages(archiveResults.flatMap((result, index) => result.status === 'fulfilled' ? [{ query: archiveNames[index], nextPage: result.value.nextPage, hasMore: result.value.hasMore }] : []));
       const firstPageFull = audiusResult.status === 'fulfilled' && audiusResult.value.hasMore;
       setAudiusArtistHasMore(firstPageFull);
-      setAudiusArtistNextOffset(firstPageFull ? 100 : 0);
+      setAudiusArtistNextOffset(firstPageFull
+        ? ('nextOffset' in audiusResult.value ? audiusResult.value.nextOffset : 100)
+        : 0);
       if (combined.length === 0 && catalogueResults.every((result) => result.status === 'rejected')) {
         setAudiusArtistError('Both online artist catalogues are temporarily unavailable.');
       }
@@ -1525,6 +1538,12 @@ export default function NiceStreamApp() {
                           {artist.name}
                         </button>
                       ))}
+                      {['sufi', 'qawwali', 'urdu', 'gazal', 'ghazal'].includes(selectedTag.toLowerCase()) && !audiusArtists.some((artist) => /younus|yunus/i.test(artist.name + ' ' + artist.handle) && /gohar/i.test(artist.name + ' ' + artist.handle)) && (
+                        <button type="button"
+                          onClick={() => setSelectedAudiusArtist({ id: 'nicestream:younus-algohar', name: 'Younus AlGohar', handle: 'Younus AlGohar', followerCount: 0 })}
+                          className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${isDark ? 'border-[#ff4d5a]/60 bg-[#281b22] text-white' : 'border-[#ff4d5a]/50 bg-rose-50 text-rose-700'}`}
+                          title="Browse Younus AlGohar songs across Audius and Internet Archive">Younus AlGohar</button>
+                      )}
                       {['gazal', 'ghazal', 'urdu', 'qawwali'].includes(selectedTag.toLowerCase()) && !audiusArtists.some((artist) => /attaullah|ataullah/i.test(artist.name)) && (
                         <button type="button"
                           onClick={() => {
