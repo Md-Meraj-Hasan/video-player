@@ -116,16 +116,16 @@ function trackIdentity(track: Track): string {
 }
 
 const ARTIST_CATEGORY_MATCHERS: Record<string, RegExp> = {
-  'sabbir kumar': /sabbir\\s*kumar/i, 'kishore kumar': /kishore\\s*kumar/i,
-  'altaf raza': /altaf\\s*raza/i, 'agam kumar nigam': /agam\\s*kumar\\s*nigam/i,
-  'sonu nigam': /sonu\\s*nigam/i, 'himesh reshammiya': /himesh\\s*reshammiya/i,
-  'kumar sanu': /kumar\\s*sanu/i, 'udit narayan': /udit\\s*narayan/i,
-  'mohammed rafi': /moh(?:ammed|ammad|d)\\s*rafi/i, mukesh: /mukesh/i,
-  'babul supriyo': /babul\\s*supriyo/i, 'abhijeet bhattacharya': /abhijeet\\s*bhattacharya/i,
-  'mika singh': /mika\\s*singh/i, 'mohit chauhan': /mohit\\s*chauhan/i,
-  shaan: /shaan/i, 'lucky ali': /lucky\\s*ali/i,
-  'attaullah khan': /attaullah\\s*khan|ataullah\\s*khan/i,
-  'younus algohar': /younus\\s*(?:al\\s*)?gohar|yunus\\s*(?:al\\s*)?gohar/i,
+  'sabbir kumar': /sabbir\s*kumar/i, 'kishore kumar': /kishore\s*kumar/i,
+  'altaf raza': /altaf\s*raza/i, 'agam kumar nigam': /agam\s*kumar\s*nigam/i,
+  'sonu nigam': /sonu\s*nigam/i, 'himesh reshammiya': /himesh\s*reshammiya/i,
+  'kumar sanu': /kumar\s*sanu/i, 'udit narayan': /udit\s*narayan/i,
+  'mohammed rafi': /moh(?:ammed|ammad|d)\s*rafi/i, mukesh: /mukesh/i,
+  'babul supriyo': /babul\s*supriyo/i, 'abhijeet bhattacharya': /abhijeet\s*bhattacharya/i,
+  'mika singh': /mika\s*singh/i, 'mohit chauhan': /mohit\s*chauhan/i,
+  shaan: /shaan/i, 'lucky ali': /lucky\s*ali/i,
+  'attaullah khan': /attaullah\s*khan|ataullah\s*khan/i,
+  'younus algohar': /younus\s*(?:al\s*)?gohar|yunus\s*(?:al\s*)?gohar/i,
 };
 const CATEGORY_ARTIST_MATCHERS: Record<string, RegExp> = {
   gazal: /ghazal|gazal|mehdi hassan|ghulam ali|jagjit singh|farida khanum|attaullah|pankaj udhas|talat aziz|chandan dass|anup jalota|nayyara noor|iqbal bano/i,
@@ -158,6 +158,10 @@ const YOUNUS_OFFICIAL_KALAM = [
   { title: 'Main Ne Gohar Ko Paya Hai', appleUrl: 'https://music.apple.com/us/album/main-ne-gohar-ko-paya-hai/1598172471?i=1598172472' },
   { title: 'Gohar Ki Azmat', videoId: '6Bsr_hVAPAk', appleUrl: 'https://music.apple.com/us/artist/younus-algohar/413938072' },
 ] as const;
+
+function normalizeArtistSearchText(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
 
 function artistCatalogueDuplicateKey(track: Track): string {
   const url = track.streamUrl.trim().toLowerCase();
@@ -390,7 +394,7 @@ export default function NiceStreamApp() {
       const archiveNames = isAttaullah
         ? ['Attaullah Khan', 'Attaullah Khan Esakhelvi', 'Attaullah Khan Niazi', 'Ataullah Khan']
         : isYounusAlGohar
-          ? ['Younus AlGohar', 'Yunus Al Gohar', 'Younus Al Gohar', 'Younus Gohar']
+          ? ['Younus AlGohar', 'Yunus Al Gohar', 'Younus Al Gohar', 'Younus Gohar', 'Riaz E Mann', 'Main Ne Gohar Ko Paya Hai', 'Ho Ke Zam Zaat e Gohar Mein', 'Chehra e Gohar Shahi', 'Gohar Ki Azmat']
           : [selectedAudiusArtist.name];
       const audiusRequest = isYounusAlGohar
         ? searchAudiusTracksDeep('Younus AlGohar', undefined, {
@@ -398,7 +402,7 @@ export default function NiceStreamApp() {
             targetMinMatches: 12,
             limit: 24,
             signal: controller.signal,
-            additionalQueries: ['Yunus Al Gohar', 'Younus Al Gohar', 'Younus Gohar'],
+            additionalQueries: ['Yunus Al Gohar', 'Younus Al Gohar', 'Younus Gohar', 'Riaz E Mann', 'Main Ne Gohar Ko Paya Hai', 'Ho Ke Zam Zaat e Gohar Mein', 'Chehra e Gohar Shahi', 'Gohar Ki Azmat'],
           })
         : fetchAudiusArtistTracksPage(selectedAudiusArtist.id, controller.signal);
       const [audiusResult, ...archiveResults] = await Promise.allSettled([
@@ -418,6 +422,11 @@ export default function NiceStreamApp() {
         if (result.status !== 'fulfilled') continue;
         const items = 'tracks' in result.value ? result.value.tracks : result.value;
         for (const track of items) {
+          if (isYounusAlGohar) {
+            const trackText = normalizeArtistSearchText([track.title, track.artist, ...track.tags].join(' '));
+            const knownTitle = YOUNUS_OFFICIAL_KALAM.some((item) => normalizeArtistSearchText(track.title).includes(normalizeArtistSearchText(item.title)));
+            if (!knownTitle && !/younus|yunus|algohar|al gohar/i.test(trackText)) continue;
+          }
           const key = artistCatalogueDuplicateKey(track);
           if (seen.has(key)) continue;
           seen.add(key);
