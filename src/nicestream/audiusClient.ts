@@ -249,6 +249,8 @@ export async function searchAudiusTracksDeep(
     queryBatch = ["Shaan", "shaan songs"];
   }   else if (lowerEffective === "lucky ali") {
     queryBatch = ["Lucky Ali", "lucky ali songs"];
+  } else if (lowerEffective === "attaullah khan") {
+    queryBatch = ["Attaullah Khan", "Attaullah Khan Esakhelvi", "Attaullah Khan Niazi", "Ataullah Khan", "Attaullah Khan songs", "Attaullah Khan ghazals"];
   } else if (!normalizedQ && !cleanTag) {
     queryBatch = [
       'evergreen bollywood',
