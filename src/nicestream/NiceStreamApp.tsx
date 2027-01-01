@@ -139,7 +139,11 @@ export default function NiceStreamApp() {
   const [playlistModalTrack, setPlaylistModalTrack] = useState<Track | null>(null);
   const [openFolderId, setOpenFolderId] = useState<string | null>(null);
   const [audiusArtists, setAudiusArtists] = useState<AudiusArtistProfile[]>([]);
-  const [audiusArtistsLoading, setAudiusArtistsLoading] = useState(false);\n  const [selectedAudiusArtist, setSelectedAudiusArtist] = useState<AudiusArtistProfile | null>(null);\n  const [audiusArtistTracks, setAudiusArtistTracks] = useState<Track[]>([]);\n  const [audiusArtistLoading, setAudiusArtistLoading] = useState(false);\n  const [audiusArtistError, setAudiusArtistError] = useState<string | null>(null);
+  const [audiusArtistsLoading, setAudiusArtistsLoading] = useState(false);
+  const [selectedAudiusArtist, setSelectedAudiusArtist] = useState<AudiusArtistProfile | null>(null);
+  const [audiusArtistTracks, setAudiusArtistTracks] = useState<Track[]>([]);
+  const [audiusArtistLoading, setAudiusArtistLoading] = useState(false);
+  const [audiusArtistError, setAudiusArtistError] = useState<string | null>(null);
   const [audiusCollections, setAudiusCollections] = useState<AudiusPlaylistCollection[]>([]);
   const [audiusCollectionsLoading, setAudiusCollectionsLoading] = useState(false);
   const [selectedAudiusCollection, setSelectedAudiusCollection] = useState<AudiusPlaylistCollection | null>(null);
