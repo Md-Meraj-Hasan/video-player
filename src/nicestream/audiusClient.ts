@@ -250,12 +250,13 @@ export async function searchAudiusArtists(
 
 export async function fetchAudiusArtistTracks(
   artistId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  offset = 0
 ): Promise<Track[]> {
   const base = await resolveAudiusHost(signal);
   const id = encodeURIComponent(artistId);
   const request = async (apiBase: string) => fetchWithTimeout(
-    `${apiBase}/v1/users/${id}/tracks?app_name=${APP_NAME}&limit=100&offset=0`,
+    `${apiBase}/v1/users/${id}/tracks?app_name=${APP_NAME}&limit=100&offset=${Math.max(0, Math.floor(offset))}`,
     12000,
     signal
   );
