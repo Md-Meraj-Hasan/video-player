@@ -555,6 +555,8 @@ export async function searchAudiusTracksDeep(
     queryBatch = ["Shaan", "shaan songs"];
   }   else if (lowerEffective === "lucky ali") {
     queryBatch = ["Lucky Ali", "lucky ali songs"];
+  } else if (lowerEffective === "younus algohar" || lowerEffective === "younus al gohar" || lowerEffective === "yunus al gohar") {
+    queryBatch = ['Younus AlGohar', 'Yunus Al Gohar', 'Younus Al Gohar', 'Younus Gohar'];
   } else if (lowerEffective === "attaullah khan") {
     queryBatch = ["Attaullah Khan", "Attaullah Khan Esakhelvi", "Attaullah Khan Niazi", "Ataullah Khan", "Attaullah Khan songs", "Attaullah Khan ghazals"];
   } else if (!normalizedQ && !cleanTag) {
