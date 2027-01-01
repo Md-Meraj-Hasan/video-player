@@ -115,6 +115,37 @@ function trackIdentity(track: Track): string {
   return `${track.source}:${track.id}`;
 }
 
+const ARTIST_CATEGORY_MATCHERS: Record<string, RegExp> = {
+  'sabbir kumar': /sabbir\\s*kumar/i, 'kishore kumar': /kishore\\s*kumar/i,
+  'altaf raza': /altaf\\s*raza/i, 'agam kumar nigam': /agam\\s*kumar\\s*nigam/i,
+  'sonu nigam': /sonu\\s*nigam/i, 'himesh reshammiya': /himesh\\s*reshammiya/i,
+  'kumar sanu': /kumar\\s*sanu/i, 'udit narayan': /udit\\s*narayan/i,
+  'mohammed rafi': /moh(?:ammed|ammad|d)\\s*rafi/i, mukesh: /mukesh/i,
+  'babul supriyo': /babul\\s*supriyo/i, 'abhijeet bhattacharya': /abhijeet\\s*bhattacharya/i,
+  'mika singh': /mika\\s*singh/i, 'mohit chauhan': /mohit\\s*chauhan/i,
+  shaan: /shaan/i, 'lucky ali': /lucky\\s*ali/i,
+  'attaullah khan': /attaullah\\s*khan|ataullah\\s*khan/i,
+  'younus algohar': /younus\\s*(?:al\\s*)?gohar|yunus\\s*(?:al\\s*)?gohar/i,
+};
+const CATEGORY_ARTIST_MATCHERS: Record<string, RegExp> = {
+  gazal: /ghazal|gazal|mehdi hassan|ghulam ali|jagjit singh|farida khanum|attaullah|pankaj udhas|talat aziz|chandan dass|anup jalota|nayyara noor|iqbal bano/i,
+  ghazal: /ghazal|gazal|mehdi hassan|ghulam ali|jagjit singh|farida khanum|attaullah|pankaj udhas|talat aziz|chandan dass|anup jalota|nayyara noor|iqbal bano/i,
+  qawwali: /qawwali|qawali|nusrat fateh ali khan|sabri brothers|rahat fateh ali khan|aziz mian|wadali brothers|abida parveen|younus.*gohar|yunus.*gohar/i,
+  sufi: /sufi|sufiana|sufiyana|sufi kalam|qawwali|nusrat fateh ali khan|abida parveen|younus.*gohar|yunus.*gohar|attaullah/i,
+  urdu: /urdu|pakistani|mehdi hassan|ghulam ali|jagjit singh|farida khanum|iqbal bano|abida parveen|nusrat fateh ali khan|younus.*gohar|yunus.*gohar|attaullah/i,
+  hindi: /hindi|bollywood|kishore kumar|lata mangeshkar|mohammed rafi|mukesh|asha bhosle|kumar sanu|udit narayan|sonu nigam/i,
+};
+function matchesSelectedCategory(track: Track, selectedTag: string): boolean {
+  const key = selectedTag.trim().toLowerCase();
+  if (!key || key === 'all' || key === 'movie' || key === 'album') return true;
+  const haystack = [track.title, track.artist, ...track.tags].join(' ');
+  const artistMatcher = ARTIST_CATEGORY_MATCHERS[key];
+  if (artistMatcher) return artistMatcher.test(haystack);
+  const categoryMatcher = CATEGORY_ARTIST_MATCHERS[key];
+  if (categoryMatcher) return categoryMatcher.test(haystack);
+  return true;
+}
+
 function artistCatalogueDuplicateKey(track: Track): string {
   const url = track.streamUrl.trim().toLowerCase();
   const title = compactAlphaNum(cleanTrackTitle(track.title));
@@ -565,7 +596,7 @@ export default function NiceStreamApp() {
       if (myReqId !== requestIdRef.current || controller.signal.aborted) return;
       const filteredFresh = freshRaw.filter((t) => {
         if (t.isMp3 === false || t.quality === 'flac') return false;
-        return matchesSearch(t);
+        return matchesSelectedCategory(t, selectedTag) && matchesSearch(t);
       });
       if (filteredFresh.length === 0 && !replaceBase) return;
       setTracks((prev) => {
