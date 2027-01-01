@@ -42,7 +42,6 @@ import {
   cacheTrackOffline,
   deleteCachedTrack,
   getCachedBlobUrl,
-  getTrackCacheKey,
   loadDownloadMeta,
   loadFavorites,
   loadHistory,
