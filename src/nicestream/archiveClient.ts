@@ -249,6 +249,31 @@ async function fetchArchiveSearchPage(
   return { docs, rawCount: rawDocs.length, numFound };
 }
 
+export async function searchArchiveCollectionFolders(
+  query: string,
+  category: 'Movie' | 'Album',
+  signal?: AbortSignal
+): Promise<ArchiveDocMeta[]> {
+  const cleanQuery = normalizeSearchQuery(query);
+  if (!cleanQuery) return [];
+  const categoryTerms = category === 'Movie'
+    ? '(title:(movie OR film OR soundtrack OR cinema OR bollywood OR tollywood OR kollywood) OR subject:(movie OR film OR soundtrack OR cinema))'
+    : '(title:(album OR collection OR compilation OR discography OR soundtrack) OR subject:(album OR collection OR compilation OR soundtrack))';
+  const queryTerms = buildQuery(cleanQuery).replace(/^mediatype:\\(audio\\) AND /, '');
+  const q = `mediatype:(audio) AND ${categoryTerms} AND ${queryTerms}`;
+  const pages = await Promise.all([
+    fetchArchiveSearchPage(q, 1, 30, signal),
+    fetchArchiveSearchPage(q, 2, 30, signal),
+  ]);
+  const seen = new Set<string>();
+  return pages.flatMap((page) => page.docs).filter((doc) => {
+    if (seen.has(doc.identifier)) return false;
+    seen.add(doc.identifier);
+    const metadata = normalizeSearchQuery([doc.title, doc.creator, ...doc.subjects].join(' '));
+    return cleanQuery.split(/\\s+/).filter(Boolean).every((term) => metadata.includes(term));
+  }).slice(0, 40);
+}
+
 async function resolveDocWithWorker(
   doc: ArchiveDocMeta,
   effectiveQuery: string,
