@@ -76,6 +76,30 @@ async function resolveAudiusHost(signal?: AbortSignal): Promise<string> {
   return DEFAULT_AUDIUS_BASE;
 }
 
+async function fetchAudiusResponse(
+  base: string,
+  buildUrl: (apiBase: string) => string,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<{ response: Response; apiBase: string }> {
+  try {
+    const response = await fetchWithTimeout(buildUrl(base), timeoutMs, signal);
+    if (response.ok || base === DEFAULT_AUDIUS_BASE) return { response, apiBase: base };
+    cachedHost = null;
+  } catch (error) {
+    if (base === DEFAULT_AUDIUS_BASE || signal?.aborted) throw error;
+    cachedHost = null;
+  }
+
+  if (base === DEFAULT_AUDIUS_BASE || signal?.aborted) {
+    throw new Error('Audius request failed');
+  }
+  return {
+    response: await fetchWithTimeout(buildUrl(DEFAULT_AUDIUS_BASE), timeoutMs, signal),
+    apiBase: DEFAULT_AUDIUS_BASE,
+  };
+}
+
 function parseAudiusTracks(payload: unknown, apiBase: string): Track[] {
   if (!payload || typeof payload !== 'object') return [];
   const data = (payload as { data?: unknown }).data;
@@ -156,27 +180,16 @@ async function fetchAudiusQuery(
   offset = 0,
   signal?: AbortSignal
 ): Promise<{ tracks: Track[]; rawCount: number }> {
-  const url = `${base}/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=${APP_NAME}&limit=${limit}&offset=${offset}`;
-  const res = await fetchWithTimeout(url, 9500, signal);
-  if (!res.ok) {
-    if (base !== DEFAULT_AUDIUS_BASE) {
-      cachedHost = null;
-      const retry = await fetchWithTimeout(
-        `${DEFAULT_AUDIUS_BASE}/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=${APP_NAME}&limit=${limit}&offset=${offset}`,
-        9500,
-        signal
-      );
-      if (retry.ok) {
-        const json = (await retry.json()) as { data?: unknown[] };
-        const rawCount = Array.isArray(json.data) ? json.data.length : 0;
-        return { tracks: parseAudiusTracks(json, DEFAULT_AUDIUS_BASE), rawCount };
-      }
-    }
-    throw new Error(`Audius HTTP ${res.status}`);
-  }
+  const { response: res, apiBase } = await fetchAudiusResponse(
+    base,
+    (apiBase) => `${apiBase}/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=${APP_NAME}&limit=${limit}&offset=${offset}`,
+    9500,
+    signal
+  );
+  if (!res.ok) throw new Error(`Audius HTTP ${res.status}`);
   const json = (await res.json()) as { data?: unknown[] };
   const rawCount = Array.isArray(json.data) ? json.data.length : 0;
-  return { tracks: parseAudiusTracks(json, base), rawCount };
+  return { tracks: parseAudiusTracks(json, apiBase), rawCount };
 }
 
 export interface AudiusArtistProfile {
@@ -223,13 +236,14 @@ export async function searchAudiusArtists(
   const key = category.trim().toLowerCase();
   const queries = [...new Set([category, ...(CATEGORY_SEARCH_ALIASES[key] || [])])].filter(Boolean).slice(0, 6);
   const settled = await Promise.allSettled(queries.map(async (query) => {
-    const url = base + '/v1/users/search?query=' + encodeURIComponent(query) + '&app_name=' + APP_NAME + '&limit=20';
-    let response = await fetchWithTimeout(url, 9500, signal);
-    if (!response.ok && base !== DEFAULT_AUDIUS_BASE) {
-      response = await fetchWithTimeout(DEFAULT_AUDIUS_BASE + '/v1/users/search?query=' + encodeURIComponent(query) + '&app_name=' + APP_NAME + '&limit=20', 9500, signal);
-    }
+    const { response, apiBase } = await fetchAudiusResponse(
+      base,
+      (apiBase) => apiBase + '/v1/users/search?query=' + encodeURIComponent(query) + '&app_name=' + APP_NAME + '&limit=20',
+      9500,
+      signal
+    );
     if (!response.ok) throw new Error('Audius artists HTTP ' + response.status);
-    return { query, artists: parseAudiusArtists(await response.json()) };
+    return { query, artists: parseAudiusArtists(await response.json()), apiBase };
   }));
   const unique = new Map<string, { artist: AudiusArtistProfile; relevance: number }>();
   for (const result of settled) {
@@ -354,15 +368,12 @@ export async function searchAudiusPlaylists(
     ...(key === 'movie' ? ['bollywood soundtrack', 'hindi film songs'] : []),
   ])].filter(Boolean).slice(0, 7);
   const settled = await Promise.allSettled(queries.map(async (query) => {
-    const url = `${base}/v1/playlists/search?query=${encodeURIComponent(query)}&app_name=${APP_NAME}&limit=12`;
-    let response = await fetchWithTimeout(url, 9500, signal);
-    if (!response.ok && base !== DEFAULT_AUDIUS_BASE) {
-      response = await fetchWithTimeout(
-        `${DEFAULT_AUDIUS_BASE}/v1/playlists/search?query=${encodeURIComponent(query)}&app_name=${APP_NAME}&limit=12`,
-        9500,
-        signal
-      );
-    }
+    const { response, apiBase } = await fetchAudiusResponse(
+      base,
+      (apiBase) => `${apiBase}/v1/playlists/search?query=${encodeURIComponent(query)}&app_name=${APP_NAME}&limit=12`,
+      9500,
+      signal
+    );
     if (!response.ok) throw new Error(`Audius playlists HTTP ${response.status}`);
     return parseAudiusPlaylistCollections(await response.json());
   }));
@@ -395,16 +406,13 @@ export async function fetchAudiusPlaylistTracks(
   // full pages so large playlists are not silently cut off at the first 100.
   while (true) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const request = async (apiBase: string) => fetchWithTimeout(
-      `${apiBase}/v1/playlists/${id}/tracks?app_name=${APP_NAME}&limit=${pageSize}&offset=${offset}`,
+    const { response, apiBase } = await fetchAudiusResponse(
+      usedBase,
+      (apiBase) => `${apiBase}/v1/playlists/${id}/tracks?app_name=${APP_NAME}&limit=${pageSize}&offset=${offset}`,
       12000,
       signal
     );
-    let response = await request(usedBase);
-    if (!response.ok && usedBase !== DEFAULT_AUDIUS_BASE) {
-      response = await request(DEFAULT_AUDIUS_BASE);
-      usedBase = DEFAULT_AUDIUS_BASE;
-    }
+    usedBase = apiBase;
     if (!response.ok) {
       if (allTracks.length) return allTracks;
       throw new Error(`Audius playlist tracks HTTP ${response.status}`);
