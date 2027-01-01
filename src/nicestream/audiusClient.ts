@@ -248,6 +248,27 @@ export async function searchAudiusArtists(
     .slice(0, 30);
 }
 
+export async function fetchAudiusArtistTracks(
+  artistId: string,
+  signal?: AbortSignal
+): Promise<Track[]> {
+  const base = await resolveAudiusHost(signal);
+  const id = encodeURIComponent(artistId);
+  const request = async (apiBase: string) => fetchWithTimeout(
+    `${apiBase}/v1/users/${id}/tracks?app_name=${APP_NAME}&limit=100&offset=0`,
+    12000,
+    signal
+  );
+  let response = await request(base);
+  let usedBase = base;
+  if (!response.ok && base !== DEFAULT_AUDIUS_BASE) {
+    response = await request(DEFAULT_AUDIUS_BASE);
+    usedBase = DEFAULT_AUDIUS_BASE;
+  }
+  if (!response.ok) throw new Error(`Audius artist tracks HTTP ${response.status}`);
+  return parseAudiusTracks(await response.json(), usedBase);
+}
+
 export interface AudiusPlaylistCollection {
   id: string;
   title: string;
