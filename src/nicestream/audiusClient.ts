@@ -242,7 +242,7 @@ export async function searchAudiusArtists(
 ): Promise<AudiusArtistProfile[]> {
   const base = await resolveAudiusHost(signal);
   const key = category.trim().toLowerCase();
-  const queries = [...new Set([category, ...(CATEGORY_SEARCH_ALIASES[key] || [])])].filter(Boolean).slice(0, 6);
+  const queries = [...new Set([category, ...(CATEGORY_SEARCH_ALIASES[key] || [])])].filter(Boolean);
   const settled = await Promise.allSettled(queries.map(async (query) => {
     const { response, apiBase } = await fetchAudiusResponse(
       base,
