@@ -134,6 +134,11 @@ const CATEGORY_ARTIST_MATCHERS: Record<string, RegExp> = {
   sufi: /sufi|sufiana|sufiyana|sufi kalam|qawwali|nusrat fateh ali khan|abida parveen|younus.*gohar|yunus.*gohar|attaullah/i,
   urdu: /urdu|pakistani|mehdi hassan|ghulam ali|jagjit singh|farida khanum|iqbal bano|abida parveen|nusrat fateh ali khan|younus.*gohar|yunus.*gohar|attaullah/i,
   hindi: /hindi|bollywood|kishore kumar|lata mangeshkar|mohammed rafi|mukesh|asha bhosle|kumar sanu|udit narayan|sonu nigam/i,
+  popular: /popular|trending|chartbuster|top hits|most played|\bhits\b/i,
+  'hits everygreen': /evergreen|sadabahar|oldies|golden era|kishore kumar|lata mangeshkar|mohammed rafi|mukesh|asha bhosle|kumar sanu|udit narayan/i,
+  best90s: /\b90s\b|1990s|ninety.?s|199[0-9]/i,
+  best20s: /\b2000s\b|\b2010s\b|\b2020s\b|200[0-9]|201[0-9]|202[0-9]/i,
+  instruments: /instrumental|instrumentals|karaoke|music only|background score|classical instrumental/i,
 };
 function matchesSelectedCategory(track: Track, selectedTag: string): boolean {
   const key = selectedTag.trim().toLowerCase();
