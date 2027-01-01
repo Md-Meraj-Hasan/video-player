@@ -192,8 +192,13 @@ export function matchArchiveFolderFiles(
         ? candidates.length
         : 1;
 
+  // When Archive metadata identifies the requested artist/album at folder level,
+  // include the folder's other real song files too. Many legacy collections put
+  // the artist only in the folder/creator field, not in every MP3 filename.
   let picks = hasUserQuery
-    ? scored.filter((s) => s.match > 0).slice(0, maxPicksPerFolder)
+    ? folderMatchScore >= 24
+      ? scored.filter((s) => !JUNK_FILE_RE.test(`${s.cand.title} ${s.cand.name}`)).slice(0, maxPicksPerFolder)
+      : scored.filter((s) => s.match > 0).slice(0, maxPicksPerFolder)
     : scored.slice(0, maxPicksPerFolder);
 
   // If the folder ITSELF matches the searched artist/album (e.g. "Au91 - Old songs of Attaullah Khan-1",
