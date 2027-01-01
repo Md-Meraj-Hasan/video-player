@@ -517,7 +517,7 @@ export async function searchArchiveTracksDeep(
 
   const ranked = signal?.aborted
     ? out
-    : await filterAndRankInWorker(out, effectiveQuery, signal);
+    : await filterAndRankInWorker(out, '', signal);
 
   return {
     tracks: ranked,
