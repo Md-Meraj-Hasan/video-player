@@ -809,7 +809,7 @@ export default function NiceStreamApp() {
             ? 'evergreen'
             : 'default');
 
-      if (currentTrack?.id === track.id) {
+      if (currentTrack?.source === track.source && currentTrack?.id === track.id) {
         if (nativePlaybackRef.current) {
           const action = isPlaying ? 'pause' : 'resume';
           void requestNativePlayer(action).then(() => setIsPlaying(!isPlaying)).catch(() => {
@@ -1722,13 +1722,13 @@ export default function NiceStreamApp() {
           ) : (
             <div className={`divide-y ${isDark ? 'divide-[#1f1f2a]' : 'divide-slate-200'}`}>
               {activeList.map((track) => {
-                const active = currentTrack?.id === track.id;
+                const active = currentTrack?.source === track.source && currentTrack?.id === track.id;
                 const fav = favoriteIds.has(track.id);
                 const cached = downloadIds.has(track.id);
                 const rtlTitle = containsRtlText(track.title);
                 return (
                   <div
-                    key={track.id}
+                    key={`${track.source}:${track.id}`}
                     className={`flex items-center gap-3 py-3 transition-colors rounded-lg px-1.5 ${
                       active ? 'bg-[#ff4d5a]/5' : 'hover:bg-black/[0.02] dark:hover:bg-white/[0.02]'
                     }`}
@@ -2411,11 +2411,11 @@ export default function NiceStreamApp() {
               ) : audiusArtistTracks.length ? (
                 <>
                   {audiusArtistTracks.map((track, index) => (
-                    <button key={`${track.source}:${track.id}`} type="button" onClick={() => playTrack(track, audiusArtistTracks, 'default')} className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-slate-500/10 ${currentTrack?.id === track.id ? 'text-[#ff4d5a]' : ''}`}>
+                    <button key={`${track.source}:${track.id}`} type="button" onClick={() => playTrack(track, audiusArtistTracks, 'default')} className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-slate-500/10 ${currentTrack?.source === track.source && currentTrack?.id === track.id ? 'text-[#ff4d5a]' : ''}`}>
                       <span className="w-5 shrink-0 text-center text-[10px] text-slate-500">{index + 1}</span>
                       <TrackArtwork url={track.artworkUrl} title={track.title} size="sm" />
                       <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{track.title}</span><span className="block truncate text-[10px] text-slate-500">{track.artist}</span></span>
-                      {currentTrack?.id === track.id && isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                      {currentTrack?.source === track.source && currentTrack?.id === track.id && isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                     </button>
                   ))}
                   {audiusArtistError && <div className="mx-2 my-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-600">{audiusArtistError}</div>}
