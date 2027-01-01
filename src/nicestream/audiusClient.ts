@@ -378,6 +378,18 @@ function parseAudiusPlaylistCollections(payload: unknown): AudiusPlaylistCollect
   return out;
 }
 
+const PLAYLIST_SEARCH_STOP_WORDS = new Set([
+  'song', 'songs', 'music', 'soundtrack', 'original', 'film', 'audio',
+  'collection', 'compilation', 'record', 'records', 'discography', 'top',
+  'most', 'played', 'hits', 'hit', 'playlist', 'playlists', 'album', 'albums',
+]);
+
+function playlistSearchTokens(value: string): string[] {
+  return [...new Set(value.toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length > 2 && !PLAYLIST_SEARCH_STOP_WORDS.has(token)))];
+}
+
 export async function searchAudiusPlaylists(
   category: string,
   signal?: AbortSignal
@@ -393,30 +405,39 @@ export async function searchAudiusPlaylists(
     ...(key === 'movie' ? ['bollywood soundtrack', 'hindi film songs'] : []),
   ])].filter(Boolean);
   const settled = await Promise.allSettled(queries.map(async (query) => {
-    const { response, apiBase } = await fetchAudiusResponse(
+    const { response } = await fetchAudiusResponse(
       base,
       (apiBase) => `${apiBase}/v1/playlists/search?query=${encodeURIComponent(query)}&app_name=${APP_NAME}&limit=12`,
       9500,
       signal
     );
     if (!response.ok) throw new Error(`Audius playlists HTTP ${response.status}`);
-    return parseAudiusPlaylistCollections(await response.json());
+    return { query, playlists: parseAudiusPlaylistCollections(await response.json()) };
   }));
   if (settled.length && settled.every((result) => result.status === 'rejected')) {
     const failure = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected');
     throw new Error(failure?.reason instanceof Error ? failure.reason.message : 'All Audius playlist search requests failed.');
   }
-  const unique = new Map<string, AudiusPlaylistCollection>();
+  const unique = new Map<string, { playlist: AudiusPlaylistCollection; relevance: number }>();
   for (const result of settled) {
     if (result.status !== 'fulfilled') continue;
-    for (const playlist of result.value) {
+    const queryTokens = playlistSearchTokens(result.value.query);
+    for (const playlist of result.value.playlists) {
+      const playlistTokens = playlistSearchTokens(playlist.title + ' ' + playlist.artist);
+      const playlistText = ' ' + playlistTokens.join(' ') + ' ';
+      const exactPhrase = queryTokens.length > 0 && playlistText.includes(' ' + queryTokens.join(' ') + ' ');
+      const tokenMatches = queryTokens.filter((token) => playlistTokens.includes(token)).length;
+      const relevance = (exactPhrase ? 80 : 0) + tokenMatches * 12;
       const current = unique.get(playlist.id);
-      if (!current || playlist.trackCount > current.trackCount) unique.set(playlist.id, playlist);
+      if (!current || relevance > current.relevance || (relevance === current.relevance && playlist.trackCount > current.playlist.trackCount)) {
+        unique.set(playlist.id, { playlist, relevance });
+      }
     }
   }
   return [...unique.values()]
-    .sort((a, b) => b.trackCount - a.trackCount || a.title.localeCompare(b.title))
-    .slice(0, 24);
+    .sort((a, b) => b.relevance - a.relevance || b.playlist.trackCount - a.playlist.trackCount || a.playlist.title.localeCompare(b.playlist.title))
+    .slice(0, 24)
+    .map((item) => item.playlist);
 }
 
 export async function fetchAudiusPlaylistTracks(
