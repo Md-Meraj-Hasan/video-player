@@ -426,7 +426,7 @@ export default function NiceStreamApp() {
 
     const filteredIncoming = incoming.filter((t) => {
       if (t.isMp3 === false || t.quality === 'flac') return false;
-      return isRelevantMusicTrack(t, effectiveQuery);
+      return matchesSearch(t);
     });
 
     mergeIntoTracks(incoming, !append && !streamedAny);
