@@ -145,6 +145,7 @@ export default function NiceStreamApp() {
   const [audiusArtistLoading, setAudiusArtistLoading] = useState(false);
   const [audiusArtistLoadingMore, setAudiusArtistLoadingMore] = useState(false);
   const [audiusArtistHasMore, setAudiusArtistHasMore] = useState(false);
+  const [audiusArtistNextOffset, setAudiusArtistNextOffset] = useState(100);
   const [audiusArtistError, setAudiusArtistError] = useState<string | null>(null);
   const [audiusCollections, setAudiusCollections] = useState<AudiusPlaylistCollection[]>([]);
   const [audiusCollectionsLoading, setAudiusCollectionsLoading] = useState(false);
@@ -291,6 +292,7 @@ export default function NiceStreamApp() {
     setAudiusArtistError(null);
     setAudiusArtistTracks([]);
     setAudiusArtistHasMore(false);
+    setAudiusArtistNextOffset(100);
     const loadArtistCatalogues = async () => {
       const isAttaullah = /attaullah|ataullah/i.test(
         `${selectedAudiusArtist.name} ${selectedAudiusArtist.handle}`
@@ -322,7 +324,9 @@ export default function NiceStreamApp() {
         }
       }
       setAudiusArtistTracks(combined);
-      setAudiusArtistHasMore(audiusResult.status === 'fulfilled' && audiusResult.value.length === 100);
+      const firstPageFull = audiusResult.status === 'fulfilled' && audiusResult.value.length === 100;
+      setAudiusArtistHasMore(firstPageFull);
+      setAudiusArtistNextOffset(firstPageFull ? 100 : 0);
       if (combined.length === 0 && catalogueResults.every((result) => result.status === 'rejected')) {
         setAudiusArtistError('Both online artist catalogues are temporarily unavailable.');
       }
@@ -2400,12 +2404,14 @@ export default function NiceStreamApp() {
                     if (!selectedAudiusArtist || audiusArtistLoadingMore) return;
                     setAudiusArtistLoadingMore(true);
                     try {
-                      const nextOffset = Math.floor(audiusArtistTracks.filter((track) => track.source === 'audius').length / 100) * 100;
-                      const more = await fetchAudiusArtistTracks(selectedAudiusArtist.id, undefined, nextOffset);
+                      const requestedArtistId = selectedAudiusArtist.id;
+                      const nextOffset = audiusArtistNextOffset;
+                      const more = await fetchAudiusArtistTracks(requestedArtistId, undefined, nextOffset);
                       setAudiusArtistTracks((previous) => {
                         const seen = new Set(previous.map((track) => track.streamUrl || track.id));
                         return [...previous, ...more.filter((track) => !seen.has(track.streamUrl || track.id))];
                       });
+                      setAudiusArtistNextOffset(nextOffset + 100);
                       setAudiusArtistHasMore(more.length === 100);
                     } catch (error) {
                       setAudiusArtistError(error instanceof Error ? error.message : 'Unable to load more artist songs.');
