@@ -179,6 +179,108 @@ async function fetchAudiusQuery(
   return { tracks: parseAudiusTracks(json, base), rawCount };
 }
 
+export interface AudiusPlaylistCollection {
+  id: string;
+  title: string;
+  artist: string;
+  trackCount: number;
+  artworkUrl?: string;
+}
+
+function parseAudiusPlaylistCollections(payload: unknown): AudiusPlaylistCollection[] {
+  if (!payload || typeof payload !== 'object') return [];
+  const data = (payload as { data?: unknown }).data;
+  if (!Array.isArray(data)) return [];
+  const seen = new Set<string>();
+  const out: AudiusPlaylistCollection[] = [];
+  for (const raw of data) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const id = String(item.id || '').trim();
+    const title = String(item.playlist_name || item.name || '').trim();
+    if (!id || !title || seen.has(id)) continue;
+    seen.add(id);
+    const user = item.user && typeof item.user === 'object'
+      ? item.user as Record<string, unknown>
+      : {};
+    const artwork = item.artwork && typeof item.artwork === 'object'
+      ? item.artwork as Record<string, unknown>
+      : {};
+    out.push({
+      id,
+      title,
+      artist: String(user.name || user.handle || 'Audius creator').trim(),
+      trackCount: typeof item.total_tracks === 'number'
+        ? item.total_tracks
+        : Array.isArray(item.tracks) ? item.tracks.length : 0,
+      artworkUrl: String(artwork['480x480'] || artwork['150x150'] || '').trim() || undefined,
+    });
+  }
+  return out;
+}
+
+export async function searchAudiusPlaylists(
+  category: string,
+  signal?: AbortSignal
+): Promise<AudiusPlaylistCollection[]> {
+  const base = await resolveAudiusHost(signal);
+  const key = category.trim().toLowerCase();
+  const aliases = CATEGORY_SEARCH_ALIASES[key] || [];
+  const queries = [...new Set([
+    category,
+    ...aliases,
+    ...(key === 'gazal' ? ['ghazal', 'urdu ghazal', 'pakistani ghazal'] : []),
+    ...(key === 'album' ? ['indian music album', 'bollywood album'] : []),
+    ...(key === 'movie' ? ['bollywood soundtrack', 'hindi film songs'] : []),
+  ])].filter(Boolean).slice(0, 7);
+  const settled = await Promise.allSettled(queries.map(async (query) => {
+    const url = `${base}/v1/playlists/search?query=${encodeURIComponent(query)}&app_name=${APP_NAME}&limit=12`;
+    let response = await fetchWithTimeout(url, 9500, signal);
+    if (!response.ok && base !== DEFAULT_AUDIUS_BASE) {
+      response = await fetchWithTimeout(
+        `${DEFAULT_AUDIUS_BASE}/v1/playlists/search?query=${encodeURIComponent(query)}&app_name=${APP_NAME}&limit=12`,
+        9500,
+        signal
+      );
+    }
+    if (!response.ok) throw new Error(`Audius playlists HTTP ${response.status}`);
+    return parseAudiusPlaylistCollections(await response.json());
+  }));
+  const unique = new Map<string, AudiusPlaylistCollection>();
+  for (const result of settled) {
+    if (result.status !== 'fulfilled') continue;
+    for (const playlist of result.value) {
+      const current = unique.get(playlist.id);
+      if (!current || playlist.trackCount > current.trackCount) unique.set(playlist.id, playlist);
+    }
+  }
+  return [...unique.values()]
+    .sort((a, b) => b.trackCount - a.trackCount || a.title.localeCompare(b.title))
+    .slice(0, 24);
+}
+
+export async function fetchAudiusPlaylistTracks(
+  playlistId: string,
+  signal?: AbortSignal
+): Promise<Track[]> {
+  const base = await resolveAudiusHost(signal);
+  const id = encodeURIComponent(playlistId);
+  let response = await fetchWithTimeout(
+    `${base}/v1/playlists/${id}/tracks?app_name=${APP_NAME}&limit=100`,
+    12000,
+    signal
+  );
+  if (!response.ok && base !== DEFAULT_AUDIUS_BASE) {
+    response = await fetchWithTimeout(
+      `${DEFAULT_AUDIUS_BASE}/v1/playlists/${id}/tracks?app_name=${APP_NAME}&limit=100`,
+      12000,
+      signal
+    );
+  }
+  if (!response.ok) throw new Error(`Audius playlist tracks HTTP ${response.status}`);
+  return parseAudiusTracks(await response.json(), response.url.startsWith(base) ? base : DEFAULT_AUDIUS_BASE);
+}
+
 export interface AudiusSearchResult {
   tracks: Track[];
   nextOffset: number;
