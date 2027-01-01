@@ -158,6 +158,7 @@ export default function NiceStreamApp() {
   const [audiusArtists, setAudiusArtists] = useState<AudiusArtistProfile[]>([]);
   const [audiusArtistsLoading, setAudiusArtistsLoading] = useState(false);
   const [selectedAudiusArtist, setSelectedAudiusArtist] = useState<AudiusArtistProfile | null>(null);
+  const selectedAudiusArtistRef = useRef<AudiusArtistProfile | null>(null);
   const [audiusArtistTracks, setAudiusArtistTracks] = useState<Track[]>([]);
   const [audiusArtistLoading, setAudiusArtistLoading] = useState(false);
   const [audiusArtistLoadingMore, setAudiusArtistLoadingMore] = useState(false);
@@ -274,6 +275,10 @@ export default function NiceStreamApp() {
       });
     return () => controller.abort();
   }, [activeTab, selectedTag, debouncedQuery]);
+
+  useEffect(() => {
+    selectedAudiusArtistRef.current = selectedAudiusArtist;
+  }, [selectedAudiusArtist]);
 
   useEffect(() => {
     if (!selectedAudiusCollection) {
@@ -2444,6 +2449,7 @@ export default function NiceStreamApp() {
                         }
                       });
                       if (additions.length) setAudiusArtistTracks((previous) => [...previous, ...additions]);
+                      if (results.some((result) => result.status === 'fulfilled')) setAudiusArtistError(null);
                       setArchiveArtistPages((previous) => previous.map((page) => {
                         const index = pendingPages.findIndex((item) => item.query === page.query);
                         const result = index >= 0 ? results[index] : null;
@@ -2472,6 +2478,8 @@ export default function NiceStreamApp() {
                       const requestedArtistId = selectedAudiusArtist.id;
                       const nextOffset = audiusArtistNextOffset;
                       const more = await fetchAudiusArtistTracks(requestedArtistId, undefined, nextOffset);
+                      if (selectedAudiusArtistRef.current?.id !== requestedArtistId) return;
+                      setAudiusArtistError(null);
                       setAudiusArtistTracks((previous) => {
                         const seen = new Set(previous.map(artistCatalogueDuplicateKey));
                         const additions = more.filter((track) => {
