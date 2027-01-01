@@ -178,6 +178,28 @@ export default function NiceStreamApp() {
       .slice(0, 24);
   }, [tracks, selectedTag, debouncedQuery]);
 
+  // Group the online Internet Archive results into browsable folders for the
+  // selected category. These are real Archive identifiers already returned by
+  // the provider, never locally scanned phone folders.
+  const categoryArchiveCollections = useMemo(() => {
+    if (selectedTag === 'All' || debouncedQuery.trim()) return [];
+    const groups = new Map<string, { count: number; title: string }>();
+    for (const track of tracks) {
+      if (track.source !== 'archive' || !track.archiveIdentifier) continue;
+      const id = track.archiveIdentifier.trim();
+      if (!id) continue;
+      const existing = groups.get(id);
+      groups.set(id, {
+        count: Math.max(existing?.count || 0, track.archiveFileCount || 1),
+        title: existing?.title || id.replace(/[_-]+/g, ' '),
+      });
+    }
+    return [...groups.entries()]
+      .map(([identifier, value]) => ({ identifier, ...value }))
+      .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title))
+      .slice(0, 18);
+  }, [tracks, selectedTag, debouncedQuery]);
+
   const showNotice = useCallback((msg: string) => {
     setNotice(msg);
   }, []);
@@ -1271,6 +1293,30 @@ export default function NiceStreamApp() {
                           title={`Search songs by ${artist} in online music sources`}
                         >
                           {artist} <span className="ml-1 text-slate-500">{count}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {selectedTag !== 'All' && !debouncedQuery && categoryArchiveCollections.length > 0 && (
+                  <div className={`border-t px-2.5 py-2 ${isDark ? 'border-[#292935]' : 'border-slate-200'}`}>
+                    <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      <FolderOpen className="h-3 w-3" /> Internet Archive folders in {selectedTag}
+                    </div>
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                      {categoryArchiveCollections.map((collection) => (
+                        <button
+                          key={collection.identifier}
+                          type="button"
+                          onClick={() => setOpenFolderId(collection.identifier)}
+                          className={`shrink-0 max-w-[220px] rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${isDark ? 'border-[#30303d] bg-[#1b1b25] text-slate-300 hover:border-[#ff4d5a] hover:text-white' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#ff4d5a]'}`}
+                          title={`Browse MP3 files in ${collection.identifier}`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <FolderOpen className="h-3 w-3 shrink-0" />
+                            <span className="truncate">{collection.title}</span>
+                            <span className="text-slate-500">{collection.count}</span>
+                          </span>
                         </button>
                       ))}
                     </div>
