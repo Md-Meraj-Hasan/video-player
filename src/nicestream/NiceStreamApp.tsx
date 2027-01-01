@@ -163,6 +163,21 @@ export default function NiceStreamApp() {
   const favoriteIds = useMemo(() => new Set(favorites.map((t) => t.id)), [favorites]);
   const downloadIds = useMemo(() => new Set(downloads.map((t) => t.id)), [downloads]);
 
+  // Derive an artist index from the currently selected online category. Selecting
+  // an artist then reuses the normal cross-provider search and playback pipeline.
+  const categoryArtists = useMemo(() => {
+    if (selectedTag === 'All' || debouncedQuery.trim()) return [];
+    const counts = new Map<string, number>();
+    for (const track of tracks) {
+      const artist = track.artist.trim();
+      if (!artist || /^(independent artist|unknown artist|various artists|nice.?stream)$/i.test(artist)) continue;
+      counts.set(artist, (counts.get(artist) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 24);
+  }, [tracks, selectedTag, debouncedQuery]);
+
   const showNotice = useCallback((msg: string) => {
     setNotice(msg);
   }, []);
@@ -1235,6 +1250,32 @@ export default function NiceStreamApp() {
                   );
                 })}
                 </div>
+                {selectedTag !== 'All' && !debouncedQuery && categoryArtists.length > 0 && (
+                  <div className={`border-t px-2.5 py-2 ${isDark ? 'border-[#292935]' : 'border-slate-200'}`}>
+                    <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      <Music className="h-3 w-3" /> Artists in {selectedTag}
+                    </div>
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                      {categoryArtists.map(([artist, count]) => (
+                        <button
+                          key={artist}
+                          type="button"
+                          onClick={() => {
+                            setSearchInput(artist);
+                            setDebouncedQuery(artist);
+                            setMetadataSearchQuery('');
+                            setMetadataResult(null);
+                            setMetadataError(null);
+                          }}
+                          className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${isDark ? 'border-[#30303d] bg-[#1b1b25] text-slate-300 hover:border-[#ff4d5a] hover:text-white' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#ff4d5a]'}`}
+                          title={`Search songs by ${artist} in online music sources`}
+                        >
+                          {artist} <span className="ml-1 text-slate-500">{count}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
               {metadataError && (
                 <div role="status" className="mx-3 mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
