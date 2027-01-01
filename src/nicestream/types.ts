@@ -66,6 +66,7 @@ export const DISCOVERY_TAGS = [
   'Shaan',
   'Lucky Ali',
   'Attaullah Khan',
+  'Younus AlGohar',
 ] as const;
 
 export type DiscoveryTag = (typeof DISCOVERY_TAGS)[number];
