@@ -55,6 +55,7 @@ import {
 } from './libraryStorage';
 import {
   cleanTrackTitle,
+  compactAlphaNum,
   containsRtlText,
   DISCOVERY_TAGS,
   DiscoveryTag,
@@ -108,6 +109,22 @@ function TrackArtwork({
       className={`${dim} shrink-0 object-cover bg-[#1c1c26]`}
     />
   );
+}
+
+function artistCatalogueDuplicateKey(track: Track): string {
+  const url = track.streamUrl.trim().toLowerCase();
+  const title = compactAlphaNum(cleanTrackTitle(track.title));
+  const artist = compactAlphaNum(track.artist);
+  const versionText = `${track.title} ${track.tags.join(' ')}`;
+  // Keep separately labelled performances/edits instead of collapsing them
+  // into the studio/original recording with the same title and artist.
+  if (/\\b(live|remix|unplugged|acoustic|instrumental|karaoke|cover|sped[ -]?up|slowed|reverb|extended|radio[ -]?edit|dj[ -]?mix)\\b/i.test(versionText)) {
+    return url ? `url:${url}` : `id:${track.source}:${track.id}`;
+  }
+  if (title && artist && !/^(unknownartist|variousartists|independentartist|nicestream)$/.test(artist)) {
+    return `song:${title}:${artist}`;
+  }
+  return url ? `url:${url}` : `id:${track.source}:${track.id}`;
 }
 
 export default function NiceStreamApp() {
@@ -320,7 +337,7 @@ export default function NiceStreamApp() {
         if (result.status !== 'fulfilled') continue;
         const items = 'tracks' in result.value ? result.value.tracks : result.value;
         for (const track of items) {
-          const key = track.streamUrl || track.id;
+          const key = artistCatalogueDuplicateKey(track);
           if (seen.has(key)) continue;
           seen.add(key);
           combined.push(track);
@@ -2415,11 +2432,11 @@ export default function NiceStreamApp() {
                       const results = await Promise.allSettled(pendingPages.map((page) => searchArchiveTracksDeep(page.query, undefined, { startPage: page.nextPage, maxAutoPages: 2, targetMinMatches: 8, rowsPerPage: 20 })));
                       if (selectedAudiusArtist?.id !== artistId) return;
                       const additions: Track[] = [];
-                      const seen = new Set(audiusArtistTracks.map((track) => track.streamUrl || track.id));
+                      const seen = new Set(audiusArtistTracks.map(artistCatalogueDuplicateKey));
                       results.forEach((result) => {
                         if (result.status !== 'fulfilled') return;
                         for (const track of result.value.tracks) {
-                          const key = track.streamUrl || track.id;
+                          const key = artistCatalogueDuplicateKey(track);
                           if (seen.has(key)) continue;
                           seen.add(key);
                           additions.push(track);
@@ -2455,8 +2472,8 @@ export default function NiceStreamApp() {
                       const nextOffset = audiusArtistNextOffset;
                       const more = await fetchAudiusArtistTracks(requestedArtistId, undefined, nextOffset);
                       setAudiusArtistTracks((previous) => {
-                        const seen = new Set(previous.map((track) => track.streamUrl || track.id));
-                        return [...previous, ...more.filter((track) => !seen.has(track.streamUrl || track.id))];
+                        const seen = new Set(previous.map(artistCatalogueDuplicateKey));
+                        return [...previous, ...more.filter((track) => !seen.has(artistCatalogueDuplicateKey(track)) && (seen.add(artistCatalogueDuplicateKey(track)), true))];
                       });
                       setAudiusArtistNextOffset(nextOffset + 100);
                       setAudiusArtistHasMore(more.length === 100);
