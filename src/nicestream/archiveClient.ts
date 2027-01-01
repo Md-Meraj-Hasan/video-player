@@ -69,11 +69,13 @@ function buildQuery(query: string, tag?: string): string {
 
   const effectiveLower = (cleanQ || cleanTag).toLowerCase();
 
-  const artistTag = !cleanQ ? ["sabbir kumar","kishore kumar","altaf raza","agam kumar nigam","sonu nigam","himesh reshammiya","kumar sanu","udit narayan","mohammed rafi","mukesh","babul supriyo","abhijeet bhattacharya","mika singh","mohit chauhan","shaan","lucky ali","attaullah khan"].find((name) => name === effectiveLower) : undefined;
+  const artistTag = !cleanQ ? ["sabbir kumar","kishore kumar","altaf raza","agam kumar nigam","sonu nigam","himesh reshammiya","kumar sanu","udit narayan","mohammed rafi","mukesh","babul supriyo","abhijeet bhattacharya","mika singh","mohit chauhan","shaan","lucky ali","attaullah khan","younus algohar","younus al gohar","yunus al gohar"].find((name) => name === effectiveLower) : undefined;
   if (artistTag) {
     const artistPhrase = artistTag.replace(/\s+/g, ' ');
     if (artistTag === 'attaullah khan') {
       parts.push('(title:("attaullah khan" OR "ataullah khan" OR "attaullah khan esakhelvi" OR "attaullah khan niazi") OR creator:("attaullah khan" OR "ataullah khan" OR "attaullah khan esakhelvi" OR "attaullah khan niazi") OR subject:("attaullah khan" OR "ataullah khan"))');
+    } else if (artistTag.startsWith('younus') || artistTag.startsWith('yunus')) {
+      parts.push('(title:("younus algohar" OR "younus al gohar" OR "yunus al gohar" OR "younus gohar") OR creator:("younus algohar" OR "younus al gohar" OR "yunus al gohar" OR "younus gohar") OR subject:("younus algohar" OR "younus al gohar" OR "yunus al gohar" OR "younus gohar"))');
     } else {
       parts.push(`(title:("${artistPhrase}") OR creator:("${artistPhrase}") OR subject:("${artistPhrase}"))`);
     }
