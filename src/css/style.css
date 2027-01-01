@@ -335,3 +335,7 @@ body.video-mode main,body.video-mode #pages,body.video-mode #videoPlayer.page.ac
 
 /* Hide the offline library search while Nice Stream is active. */
 body.stream-mode .global-searchbox{display:none!important}
+
+
+/* Playback source information: show actual decoder-reported properties, not an invented quality badge. */
+.audio-quality-info{margin:6px 0 0;color:var(--muted);font-size:12px;line-height:1.45;letter-spacing:.02em;text-align:center;}
