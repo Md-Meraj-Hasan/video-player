@@ -112,8 +112,8 @@ internal object MerajAudioEffects {
     @Volatile private var effect: Equalizer? = null
     @Volatile private var loudness: LoudnessEnhancer? = null
     @Volatile private var virtualizer: Virtualizer? = null
-    @Volatile private var boostTarget = 160
-    @Volatile private var stereoTarget = 320
+    @Volatile private var boostTarget = 0
+    @Volatile private var stereoTarget = 0
     @Volatile private var activePreset: String? = null
 
     @Synchronized fun attach(id: Int) {
@@ -130,8 +130,9 @@ internal object MerajAudioEffects {
             virtualizer = null
             sessionId = id
 
-            // Do not turn on a platform EQ preset implicitly: some devices apply
-            // a non-flat default curve which can make normal playback quieter.
+            // Preserve the decoded source by default: no automatic EQ curve,
+            // loudness gain, or virtualizer phase processing. These effects can
+            // colour the sound, clip peaks, or narrow/blur stereo imaging.
             val newEffect = Equalizer(0, id)
             newEffect.enabled = false
             effect = newEffect
@@ -139,14 +140,13 @@ internal object MerajAudioEffects {
                 setTargetGain(boostTarget)
                 enabled = boostTarget > 0
             }
-            // Moderate stereo widening; Android may not expose Virtualizer on every device.
             runCatching {
                 virtualizer = Virtualizer(0, id).apply {
                     setStrength(stereoTarget.toShort())
                     enabled = stereoTarget > 0
                 }
             }.onFailure { android.util.Log.w("MerajMediaPlayer", "Stereo widening unavailable", it) }
-            if (activePreset != null) apply(activePreset!!) else applyVoiceClarity()
+            activePreset?.let { apply(it) }
         } catch (e: Exception) {
             android.util.Log.e("MerajMediaPlayer", "Could not attach audio effects to session $id", e)
         }
