@@ -163,6 +163,7 @@ export default function NiceStreamApp() {
   const [openFolderId, setOpenFolderId] = useState<string | null>(null);
   const [audiusArtists, setAudiusArtists] = useState<AudiusArtistProfile[]>([]);
   const [audiusArtistsLoading, setAudiusArtistsLoading] = useState(false);
+  const [audiusArtistsError, setAudiusArtistsError] = useState<string | null>(null);
   const [selectedAudiusArtist, setSelectedAudiusArtist] = useState<AudiusArtistProfile | null>(null);
   const selectedAudiusArtistRef = useRef<AudiusArtistProfile | null>(null);
   const [audiusArtistTracks, setAudiusArtistTracks] = useState<Track[]>([]);
@@ -175,6 +176,7 @@ export default function NiceStreamApp() {
   const [audiusArtistError, setAudiusArtistError] = useState<string | null>(null);
   const [audiusCollections, setAudiusCollections] = useState<AudiusPlaylistCollection[]>([]);
   const [audiusCollectionsLoading, setAudiusCollectionsLoading] = useState(false);
+  const [audiusCollectionsError, setAudiusCollectionsError] = useState<string | null>(null);
   const [selectedAudiusCollection, setSelectedAudiusCollection] = useState<AudiusPlaylistCollection | null>(null);
   const [audiusCollectionTracks, setAudiusCollectionTracks] = useState<Track[]>([]);
   const [audiusCollectionLoading, setAudiusCollectionLoading] = useState(false);
@@ -245,16 +247,22 @@ export default function NiceStreamApp() {
   useEffect(() => {
     if (activeTab !== 'home' || selectedTag === 'All' || debouncedQuery.trim()) {
       setAudiusArtists([]);
+      setAudiusArtistsError(null);
+      setAudiusArtistsLoading(false);
       return;
     }
     const controller = new AbortController();
     setAudiusArtistsLoading(true);
+    setAudiusArtistsError(null);
     searchAudiusArtists(selectedTag, controller.signal)
       .then((items) => {
         if (!controller.signal.aborted) setAudiusArtists(items);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setAudiusArtists([]);
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setAudiusArtists([]);
+          setAudiusArtistsError(error instanceof Error ? error.message : 'Unable to load Audius artists.');
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setAudiusArtistsLoading(false);
@@ -265,16 +273,22 @@ export default function NiceStreamApp() {
   useEffect(() => {
     if (activeTab !== 'home' || selectedTag === 'All' || debouncedQuery.trim()) {
       setAudiusCollections([]);
+      setAudiusCollectionsError(null);
+      setAudiusCollectionsLoading(false);
       return;
     }
     const controller = new AbortController();
     setAudiusCollectionsLoading(true);
+    setAudiusCollectionsError(null);
     searchAudiusPlaylists(selectedTag, controller.signal)
       .then((items) => {
         if (!controller.signal.aborted) setAudiusCollections(items);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setAudiusCollections([]);
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setAudiusCollections([]);
+          setAudiusCollectionsError(error instanceof Error ? error.message : 'Unable to load Audius playlists.');
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setAudiusCollectionsLoading(false);
@@ -1500,7 +1514,9 @@ export default function NiceStreamApp() {
                       <Music className="h-3 w-3" /> Online Audius artists in {selectedTag}
                       {audiusArtistsLoading && <span className="normal-case font-normal">· finding artists…</span>}
                     </div>
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    {audiusArtistsError && audiusArtists.length === 0 ? (
+                      <div role="status" className="text-[11px] text-amber-600 dark:text-amber-400">Audius artist search failed: {audiusArtistsError}</div>
+                    ) : <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                       {audiusArtists.map((artist) => (
                         <button key={artist.id} type="button"
                           onClick={() => setSelectedAudiusArtist(artist)}
@@ -1521,7 +1537,7 @@ export default function NiceStreamApp() {
                           className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${isDark ? 'border-[#ff4d5a]/60 bg-[#281b22] text-white' : 'border-[#ff4d5a]/50 bg-rose-50 text-rose-700'}`}
                           title="Search Attaullah Khan songs across online music sources">Attaullah Khan</button>
                       )}
-                    </div>
+                    </div>}
                   </div>
                 )}
                 {selectedTag !== 'All' && !debouncedQuery && categoryArchiveCollections.length > 0 && (
@@ -1573,7 +1589,11 @@ export default function NiceStreamApp() {
                         ))}
                       </div>
                     ) : !audiusCollectionsLoading ? (
-                      <div className="text-[11px] text-slate-500">No matching public Audius playlists found for this category.</div>
+                      <div role="status" className="text-[11px] text-slate-500">
+                        {audiusCollectionsError
+                          ? `Audius playlist search failed: ${audiusCollectionsError}`
+                          : 'No matching public Audius playlists found for this category.'}
+                      </div>
                     ) : null}
                   </div>
                 )}
