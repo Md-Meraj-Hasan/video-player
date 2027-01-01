@@ -27,7 +27,7 @@ import {
   Check,
 } from 'lucide-react';
 import { searchArchiveCollectionFolders, searchArchiveTracksDeep, type ArchiveDocMeta } from './archiveClient';
-import { fetchAudiusArtistTracks, fetchAudiusPlaylistTracks, searchAudiusArtists, searchAudiusPlaylists, searchAudiusTracksDeep, type AudiusArtistProfile, type AudiusPlaylistCollection } from './audiusClient';
+import { fetchAudiusArtistTracks, fetchAudiusArtistTracksPage, fetchAudiusPlaylistTracks, searchAudiusArtists, searchAudiusPlaylists, searchAudiusTracksDeep, type AudiusArtistProfile, type AudiusPlaylistCollection } from './audiusClient';
 import { discoverSongMetadata, getCanonicalSongSearchQuery, type SongMetadataResult } from './songMetadataClient';
 import ArchiveFolderModal from './ArchiveFolderModal';
 import { fetchRelatedTracks } from './relatedRadio';
@@ -332,7 +332,7 @@ export default function NiceStreamApp() {
         ? ['Attaullah Khan', 'Attaullah Khan Esakhelvi', 'Attaullah Khan Niazi', 'Ataullah Khan']
         : [selectedAudiusArtist.name];
       const [audiusResult, ...archiveResults] = await Promise.allSettled([
-        fetchAudiusArtistTracks(selectedAudiusArtist.id, controller.signal),
+        fetchAudiusArtistTracksPage(selectedAudiusArtist.id, controller.signal),
         ...archiveNames.map((artistName) => searchArchiveTracksDeep(artistName, undefined, {
           maxAutoPages: 4,
           targetMinMatches: 12,
@@ -356,7 +356,7 @@ export default function NiceStreamApp() {
       }
       setAudiusArtistTracks(combined);
       setArchiveArtistPages(archiveResults.flatMap((result, index) => result.status === 'fulfilled' ? [{ query: archiveNames[index], nextPage: result.value.nextPage, hasMore: result.value.hasMore }] : []));
-      const firstPageFull = audiusResult.status === 'fulfilled' && audiusResult.value.length === 100;
+      const firstPageFull = audiusResult.status === 'fulfilled' && audiusResult.value.hasMore;
       setAudiusArtistHasMore(firstPageFull);
       setAudiusArtistNextOffset(firstPageFull ? 100 : 0);
       if (combined.length === 0 && catalogueResults.every((result) => result.status === 'rejected')) {
