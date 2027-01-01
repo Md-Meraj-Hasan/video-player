@@ -360,20 +360,46 @@ export async function fetchAudiusPlaylistTracks(
 ): Promise<Track[]> {
   const base = await resolveAudiusHost(signal);
   const id = encodeURIComponent(playlistId);
-  let response = await fetchWithTimeout(
-    `${base}/v1/playlists/${id}/tracks?app_name=${APP_NAME}&limit=100`,
-    12000,
-    signal
-  );
-  if (!response.ok && base !== DEFAULT_AUDIUS_BASE) {
-    response = await fetchWithTimeout(
-      `${DEFAULT_AUDIUS_BASE}/v1/playlists/${id}/tracks?app_name=${APP_NAME}&limit=100`,
+  const allTracks: Track[] = [];
+  const seen = new Set<string>();
+  const pageSize = 100;
+  let offset = 0;
+  let usedBase = base;
+
+  // Audius paginates playlist tracks. Keep fetching while the provider returns
+  // full pages so large playlists are not silently cut off at the first 100.
+  while (true) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    const request = async (apiBase: string) => fetchWithTimeout(
+      `${apiBase}/v1/playlists/${id}/tracks?app_name=${APP_NAME}&limit=${pageSize}&offset=${offset}`,
       12000,
       signal
     );
+    let response = await request(usedBase);
+    if (!response.ok && usedBase !== DEFAULT_AUDIUS_BASE) {
+      response = await request(DEFAULT_AUDIUS_BASE);
+      usedBase = DEFAULT_AUDIUS_BASE;
+    }
+    if (!response.ok) {
+      if (allTracks.length) return allTracks;
+      throw new Error(`Audius playlist tracks HTTP ${response.status}`);
+    }
+
+    const payload = await response.json();
+    const rawData = payload && typeof payload === 'object' && Array.isArray((payload as { data?: unknown }).data)
+      ? (payload as { data: unknown[] }).data
+      : [];
+    const pageTracks = parseAudiusTracks(payload, usedBase);
+    for (const track of pageTracks) {
+      if (seen.has(track.id)) continue;
+      seen.add(track.id);
+      allTracks.push(track);
+    }
+    if (rawData.length < pageSize) break;
+    offset += pageSize;
   }
-  if (!response.ok) throw new Error(`Audius playlist tracks HTTP ${response.status}`);
-  return parseAudiusTracks(await response.json(), response.url.startsWith(base) ? base : DEFAULT_AUDIUS_BASE);
+
+  return allTracks;
 }
 
 export interface AudiusSearchResult {
