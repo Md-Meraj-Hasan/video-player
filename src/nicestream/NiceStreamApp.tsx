@@ -42,6 +42,7 @@ import {
   cacheTrackOffline,
   deleteCachedTrack,
   getCachedBlobUrl,
+  getTrackCacheKey,
   loadDownloadMeta,
   loadFavorites,
   loadHistory,
@@ -723,7 +724,7 @@ export default function NiceStreamApp() {
 
       let playUrl = forceUrl || track.streamUrl;
       if (!forceUrl && downloadIds.has(trackIdentity(track))) {
-        const cachedUrl = await getCachedBlobUrl(track.id);
+        const cachedUrl = await getCachedBlobUrl(track);
         if (cachedUrl) {
           blobUrlRef.current = cachedUrl;
           playUrl = cachedUrl;
@@ -1158,7 +1159,7 @@ export default function NiceStreamApp() {
   const handleToggleOfflineCache = useCallback(
     async (track: Track) => {
       if (downloadIds.has(trackIdentity(track))) {
-        await deleteCachedTrack(track.id);
+        await deleteCachedTrack(track);
         setDownloads((prev) => {
           const next = prev.filter((t) => trackIdentity(t) !== trackIdentity(track));
           saveDownloadMeta(next);
@@ -1167,7 +1168,7 @@ export default function NiceStreamApp() {
         showNotice(`Removed "${track.title}" from offline cache.`);
         return;
       }
-      setCachingId(track.id);
+      setCachingId(trackIdentity(track));
       try {
         const saved = await cacheTrackOffline(track);
         setDownloads((prev) => {
@@ -1774,7 +1775,7 @@ export default function NiceStreamApp() {
                         <button
                           type="button"
                           onClick={() => void handleToggleOfflineCache(track)}
-                          disabled={cachingId === track.id}
+                          disabled={cachingId === trackIdentity(track)}
                           aria-label={cached ? 'Remove offline cache' : 'Cache offline'}
                           title={cached ? 'Remove offline copy' : 'Cache offline'}
                           className={`hidden md:flex h-8 w-8 rounded-full items-center justify-center cursor-pointer ${
@@ -1923,7 +1924,7 @@ export default function NiceStreamApp() {
                     <button
                       type="button"
                       onClick={() => void handleToggleOfflineCache(currentTrack)}
-                      disabled={cachingId === currentTrack.id}
+                      disabled={cachingId === trackIdentity(currentTrack)}
                       className={`px-3 py-1.5 text-xs font-medium rounded-lg border flex items-center gap-1.5 cursor-pointer ${
                         downloadIds.has(trackIdentity(currentTrack))
                           ? 'border-teal-500/60 text-teal-500 bg-teal-500/10'
