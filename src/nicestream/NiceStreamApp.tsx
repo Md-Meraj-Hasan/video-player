@@ -287,19 +287,40 @@ export default function NiceStreamApp() {
     const controller = new AbortController();
     setAudiusArtistLoading(true);
     setAudiusArtistError(null);
-    fetchAudiusArtistTracks(selectedAudiusArtist.id, controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted) setAudiusArtistTracks(items);
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) {
-          setAudiusArtistTracks([]);
-          setAudiusArtistError(error instanceof Error ? error.message : 'Unable to load this artist.');
+    setAudiusArtistTracks([]);
+    const loadArtistCatalogues = async () => {
+      const [audiusResult, archiveResult] = await Promise.allSettled([
+        fetchAudiusArtistTracks(selectedAudiusArtist.id, controller.signal),
+        searchArchiveTracksDeep(selectedAudiusArtist.name, undefined, {
+          maxAutoPages: 3,
+          targetMinMatches: 10,
+          rowsPerPage: 20,
+          signal: controller.signal,
+        }),
+      ]);
+      if (controller.signal.aborted) return;
+      const combined: Track[] = [];
+      const seen = new Set<string>();
+      for (const result of [audiusResult, archiveResult]) {
+        if (result.status !== 'fulfilled') continue;
+        const items = 'tracks' in result.value ? result.value.tracks : result.value;
+        for (const track of items) {
+          const key = track.streamUrl || track.id;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          combined.push(track);
         }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setAudiusArtistLoading(false);
-      });
+      }
+      setAudiusArtistTracks(combined);
+      if (combined.length === 0 && audiusResult.status === 'rejected' && archiveResult.status === 'rejected') {
+        setAudiusArtistError('Both online artist catalogues are temporarily unavailable.');
+      }
+    };
+    void loadArtistCatalogues().catch((error) => {
+      if (!controller.signal.aborted) setAudiusArtistError(error instanceof Error ? error.message : 'Unable to load this artist.');
+    }).finally(() => {
+      if (!controller.signal.aborted) setAudiusArtistLoading(false);
+    });
     return () => controller.abort();
   }, [selectedAudiusArtist]);
 
@@ -2339,7 +2360,7 @@ export default function NiceStreamApp() {
             <div className="flex items-center justify-between gap-3 border-b border-slate-500/20 px-4 py-3">
               <div className="min-w-0">
                 <h3 className="truncate text-sm font-bold">{selectedAudiusArtist.name}</h3>
-                <p className="truncate text-[11px] text-slate-500">Artist songs · Audius · {audiusArtistTracks.length} loaded</p>
+                <p className="truncate text-[11px] text-slate-500">Artist songs · Audius + Internet Archive · {audiusArtistTracks.length} loaded</p>
               </div>
               <button type="button" onClick={() => setSelectedAudiusArtist(null)} className="rounded-lg p-2 text-slate-400 hover:text-current" aria-label="Close artist songs"><X className="h-4 w-4" /></button>
             </div>
@@ -2358,7 +2379,7 @@ export default function NiceStreamApp() {
                   </button>
                 ))
               ) : (
-                <div className="p-5 text-center text-xs text-slate-500">No playable tracks were returned for this Audius artist.</div>
+                <div className="p-5 text-center text-xs text-slate-500">No playable tracks were returned by either online artist catalogue.</div>
               )}
             </div>
           </div>
