@@ -69,10 +69,14 @@ function buildQuery(query: string, tag?: string): string {
 
   const effectiveLower = (cleanQ || cleanTag).toLowerCase();
 
-  const artistTag = !cleanQ ? ["sabbir kumar","kishore kumar","altaf raza","agam kumar nigam","sonu nigam","himesh reshammiya","kumar sanu","udit narayan","mohammed rafi","mukesh","babul supriyo","abhijeet bhattacharya","mika singh","mohit chauhan","shaan","lucky ali"].find((name) => name === effectiveLower) : undefined;
+  const artistTag = !cleanQ ? ["sabbir kumar","kishore kumar","altaf raza","agam kumar nigam","sonu nigam","himesh reshammiya","kumar sanu","udit narayan","mohammed rafi","mukesh","babul supriyo","abhijeet bhattacharya","mika singh","mohit chauhan","shaan","lucky ali","attaullah khan"].find((name) => name === effectiveLower) : undefined;
   if (artistTag) {
     const artistPhrase = artistTag.replace(/\\s+/g, ' ');
-    parts.push(`(title:("${artistPhrase}") OR creator:("${artistPhrase}") OR subject:("${artistPhrase}"))`);
+    if (artistTag === 'attaullah khan') {
+      parts.push('(title:("attaullah khan" OR "ataullah khan" OR "attaullah khan esakhelvi" OR "attaullah khan niazi") OR creator:("attaullah khan" OR "ataullah khan" OR "attaullah khan esakhelvi" OR "attaullah khan niazi") OR subject:("attaullah khan" OR "ataullah khan"))');
+    } else {
+      parts.push(`(title:("${artistPhrase}") OR creator:("${artistPhrase}") OR subject:("${artistPhrase}"))`);
+    }
     return parts.join(' AND ');
   }
 
