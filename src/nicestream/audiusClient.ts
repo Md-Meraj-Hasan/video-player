@@ -44,9 +44,17 @@ async function fetchWithTimeout(
     externalSignal.addEventListener('abort', onAbort, { once: true });
   }
   try {
-    return await fetch(url, {
+    const response = await fetch(url, {
       signal: controller.signal,
       headers: { Accept: 'application/json' },
+    });
+    // Keep the timeout active until the complete API response body has arrived.
+    // Clearing it after headers alone can leave a stalled JSON body hanging forever.
+    const body = await response.arrayBuffer();
+    return new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
     });
   } finally {
     window.clearTimeout(timer);
