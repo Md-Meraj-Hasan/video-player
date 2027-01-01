@@ -9,6 +9,10 @@ const THEME_KEY = 'nicestream_theme_v1';
 const IDB_NAME = 'nicestream_audio_cache';
 const IDB_STORE = 'blobs';
 
+export function getTrackCacheKey(track: Track): string {
+  return `${track.source}:${track.id}`;
+}
+
 function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -99,7 +103,7 @@ export async function cacheTrackOffline(track: Track): Promise<Track> {
       const db = await openCacheDb();
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).put(blob, track.id);
+        tx.objectStore(IDB_STORE).put(blob, getTrackCacheKey(track));
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error || new Error('Failed to store offline audio.'));
       });
@@ -118,12 +122,12 @@ export async function cacheTrackOffline(track: Track): Promise<Track> {
     : new Error('Offline caching failed (remote host may restrict browser downloads).');
 }
 
-export async function getCachedBlobUrl(trackId: string): Promise<string | null> {
+export async function getCachedBlobUrl(track: Track): Promise<string | null> {
   try {
     const db = await openCacheDb();
     const blob = await new Promise<Blob | undefined>((resolve, reject) => {
       const tx = db.transaction(IDB_STORE, 'readonly');
-      const req = tx.objectStore(IDB_STORE).get(trackId);
+      const req = tx.objectStore(IDB_STORE).get(getTrackCacheKey(track));
       req.onsuccess = () => resolve(req.result as Blob | undefined);
       req.onerror = () => reject(req.error);
     });
@@ -135,12 +139,12 @@ export async function getCachedBlobUrl(trackId: string): Promise<string | null> 
   }
 }
 
-export async function deleteCachedTrack(trackId: string): Promise<void> {
+export async function deleteCachedTrack(track: Track): Promise<void> {
   try {
     const db = await openCacheDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(IDB_STORE, 'readwrite');
-      tx.objectStore(IDB_STORE).delete(trackId);
+      tx.objectStore(IDB_STORE).delete(getTrackCacheKey(track));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
