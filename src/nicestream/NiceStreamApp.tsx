@@ -27,7 +27,7 @@ import {
   Check,
 } from 'lucide-react';
 import { searchArchiveCollectionFolders, searchArchiveTracksDeep, type ArchiveDocMeta } from './archiveClient';
-import { fetchAudiusArtistTracks, fetchAudiusArtistTracksPage, fetchAudiusPlaylistTracks, searchAudiusArtists, searchAudiusPlaylists, searchAudiusTracksDeep, type AudiusArtistProfile, type AudiusPlaylistCollection } from './audiusClient';
+import { fetchAudiusArtistTracksPage, fetchAudiusPlaylistTracks, searchAudiusArtists, searchAudiusPlaylists, searchAudiusTracksDeep, type AudiusArtistProfile, type AudiusPlaylistCollection } from './audiusClient';
 import { discoverSongMetadata, getCanonicalSongSearchQuery, type SongMetadataResult } from './songMetadataClient';
 import ArchiveFolderModal from './ArchiveFolderModal';
 import { fetchRelatedTracks } from './relatedRadio';
@@ -2529,12 +2529,12 @@ export default function NiceStreamApp() {
                     try {
                       const requestedArtistId = selectedAudiusArtist.id;
                       const nextOffset = audiusArtistNextOffset;
-                      const more = await fetchAudiusArtistTracks(requestedArtistId, undefined, nextOffset);
+                      const morePage = await fetchAudiusArtistTracksPage(requestedArtistId, undefined, nextOffset);
                       if (selectedAudiusArtistRef.current?.id !== requestedArtistId) return;
                       setAudiusArtistError(null);
                       setAudiusArtistTracks((previous) => {
                         const seen = new Set(previous.map(artistCatalogueDuplicateKey));
-                        const additions = more.filter((track) => {
+                        const additions = morePage.tracks.filter((track) => {
                           const key = artistCatalogueDuplicateKey(track);
                           if (seen.has(key)) return false;
                           seen.add(key);
@@ -2543,7 +2543,7 @@ export default function NiceStreamApp() {
                         return [...previous, ...additions];
                       });
                       setAudiusArtistNextOffset(nextOffset + 100);
-                      setAudiusArtistHasMore(more.length === 100);
+                      setAudiusArtistHasMore(morePage.hasMore);
                     } catch (error) {
                       setAudiusArtistError(error instanceof Error ? error.message : 'Unable to load more artist songs.');
                     } finally {
