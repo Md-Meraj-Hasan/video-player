@@ -8,6 +8,24 @@ import {
 const DEFAULT_AUDIUS_BASE = 'https://api.audius.co';
 const APP_NAME = 'NiceStream';
 
+// Alternate catalogue labels are folded into the user's existing category buttons.
+const CATEGORY_SEARCH_ALIASES: Record<string, string[]> = {
+  hindi: ['bollywood', 'hindi film songs', 'indian hindi music', 'film soundtrack', 'hindustani songs'],
+  urdu: ['pakistani music', 'urdu songs', 'pakistani songs', 'urdu ghazal', 'pakistani soundtrack', 'south asian music'],
+  gazal: ['ghazal', 'ghazals', 'urdu ghazal', 'pakistani ghazal', 'indian ghazal', 'semi classical', 'light classical'],
+  ghazal: ['gazal', 'ghazals', 'urdu ghazal', 'pakistani ghazal', 'indian ghazal', 'semi classical'],
+  qawwali: ['qawali', 'sufi qawwali', 'sufi music', 'devotional qawwali', 'pakistani qawwali', 'indian qawwali'],
+  sufi: ['sufiana', 'sufiyana', 'sufi kalam', 'sufi music', 'qawwali', 'devotional music'],
+  album: ['music album', 'audio collection', 'compilation', 'record collection', 'discography'],
+  movie: ['film songs', 'original soundtrack', 'ost', 'motion picture soundtrack', 'bollywood soundtrack', 'film music'],
+  popular: ['hits', 'chartbusters', 'top songs', 'trending music', 'most played'],
+  'hits everygreen': ['evergreen', 'oldies', 'golden oldies', 'classic hits', 'retro hits', 'sadabahar'],
+  best90s: ['1990s', '90s hits', 'retro hindi', '90s bollywood', '90s film songs'],
+  best20s: ['2000s', '2010s', '2020s', 'modern hindi', 'contemporary indian music'],
+  instruments: ['instrumental', 'instrumentals', 'karaoke', 'music only', 'background score', 'classical instrumental'],
+};
+
+
 let cachedHost: string | null = null;
 
 async function fetchWithTimeout(
@@ -281,13 +299,14 @@ export async function searchAudiusTracksDeep(
 
   // Feed AI-discovered titles, aliases, artist/title and album/title variants
   // into the provider itself, not just into the final client-side ranker.
-  if (normalizedQ && options.additionalQueries?.length) {
+  if (options.additionalQueries?.length || (!normalizedQ && CATEGORY_SEARCH_ALIASES[lowerEffective])) {
     queryBatch = [...new Set([
       ...queryBatch,
-      ...options.additionalQueries
+      ...(CATEGORY_SEARCH_ALIASES[lowerEffective] || []),
+      ...(options.additionalQueries || [])
         .map((value) => normalizeSearchQuery(value))
         .filter((value) => value.length >= 3),
-    ])].slice(0, 8);
+    ])].slice(0, 12);
   }
 
   const maxAutoPages = options.maxAutoPages ?? (normalizedQ && queryBatch.length === 1 ? 4 : 1);
