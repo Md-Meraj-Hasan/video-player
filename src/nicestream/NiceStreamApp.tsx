@@ -120,13 +120,14 @@ function artistCatalogueDuplicateKey(track: Track): string {
   const title = compactAlphaNum(cleanTrackTitle(track.title));
   const artist = compactAlphaNum(track.artist);
   const versionText = `${track.title} ${track.tags.join(' ')}`;
-  // Keep separately labelled performances/edits instead of collapsing them
-  // into the studio/original recording with the same title and artist.
-  if (/\b(live|remix|unplugged|acoustic|instrumental|karaoke|cover|sped[ -]?up|slowed|reverb|extended|radio[ -]?edit|dj[ -]?mix)\b/i.test(versionText)) {
-    return url ? `url:${url}` : `id:${track.source}:${track.id}`;
-  }
+  // Normalize version labels into the identity so duplicate copies from
+  // different providers collapse, while separately labelled editions survive.
+  const version = (versionText.match(/\b(live|remix|unplugged|acoustic|instrumental|karaoke|cover|sped[ -]?up|slowed|reverb|extended|radio[ -]?edit|dj[ -]?mix|demo|remaster(?:ed)?|mono|stereo)\b/gi) || [])
+    .map((label) => label.toLowerCase().replace(/\s+/g, ' ').trim())
+    .sort()
+    .join('+');
   if (title && artist && !/^(unknownartist|variousartists|independentartist|nicestream)$/.test(artist)) {
-    return `song:${title}:${artist}`;
+    return `song:${title}:${artist}:${version || 'original'}`;
   }
   return url ? `url:${url}` : `id:${track.source}:${track.id}`;
 }
@@ -333,9 +334,9 @@ export default function NiceStreamApp() {
       const [audiusResult, ...archiveResults] = await Promise.allSettled([
         fetchAudiusArtistTracks(selectedAudiusArtist.id, controller.signal),
         ...archiveNames.map((artistName) => searchArchiveTracksDeep(artistName, undefined, {
-          maxAutoPages: 2,
-          targetMinMatches: 8,
-          rowsPerPage: 20,
+          maxAutoPages: 4,
+          targetMinMatches: 12,
+          rowsPerPage: 24,
           signal: controller.signal,
         })),
       ]);
@@ -2484,7 +2485,7 @@ export default function NiceStreamApp() {
                     if (!pendingPages.length) return;
                     setArchiveArtistLoadingMore(true);
                     try {
-                      const results = await Promise.allSettled(pendingPages.map((page) => searchArchiveTracksDeep(page.query, undefined, { startPage: page.nextPage, maxAutoPages: 2, targetMinMatches: 8, rowsPerPage: 20 })));
+                      const results = await Promise.allSettled(pendingPages.map((page) => searchArchiveTracksDeep(page.query, undefined, { startPage: page.nextPage, maxAutoPages: 3, targetMinMatches: 12, rowsPerPage: 24 })));
                       if (selectedAudiusArtist?.id !== artistId) return;
                       const additions: Track[] = [];
                       const seen = new Set(audiusArtistTracks.map(artistCatalogueDuplicateKey));
