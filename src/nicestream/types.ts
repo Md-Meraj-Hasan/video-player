@@ -347,6 +347,14 @@ function boundedEditDistance(a: string, b: string, maxDist: number): number {
 const STRICT_WORD_ONLY = new Set(['hindi', 'urdu', 'ghazal', 'sufi', 'gaza', 'punjab', 'punjabi']);
 
 export function matchesFuzzyTerm(haystack: string, word: string): boolean {
+  const normalizedHaystack = normalizeSearchQuery(haystack);
+  const normalizedWord = normalizeSearchQuery(word);
+  const compactHaystack = compactAlphaNum(normalizedHaystack);
+  const compactWord = compactAlphaNum(normalizedWord);
+  // Everything-style substring matching: a query fragment may occur at the
+  // beginning, middle, or end of a title/artist/album/folder word.
+  if (normalizedWord.length >= 3 && normalizedHaystack.includes(normalizedWord)) return true;
+  if (compactWord.length >= 3 && compactHaystack.includes(compactWord)) return true;
   if (containsWholeWord(haystack, word)) return true;
   // Match common Roman-Hindi spellings such as "ye" / "yeh" and "vaada" / "wada".
   if (expandQueryVariants(word).some((variant) => variant !== word && containsWholeWord(haystack, variant))) {
@@ -458,6 +466,16 @@ export function isRelevantMusicTrack(track: Track, rawQuery: string): boolean {
     );
   }
 
+  // Match each meaningful word anywhere in title, artist, album, or source tags.
+  // This supports words in any order and fragments from the middle/end of a word.
+  const allFields = normalizeSearchQuery(`${title} ${artist} ${tags}`);
+  const allCompactFields = compactAlphaNum(allFields);
+  const anywhereTerms = expandSearchTerms(cleanQ).filter((term) => term.length >= 3);
+  if (anywhereTerms.length > 0 && anywhereTerms.every((term) => {
+    const compactTerm = compactAlphaNum(term);
+    return allFields.includes(term) || (compactTerm.length >= 3 && allCompactFields.includes(compactTerm));
+  })) score += 75 + anywhereTerms.length * 24;
+
   // Exact or spaceless full phrase match catches titles like "TumHiHo" / "LagJaGale" / "ChupkeChupke".
   const compactQ = compactAlphaNum(cleanQ);
   const compactHay = compactAlphaNum(`${title} ${artist}`);
@@ -490,6 +508,15 @@ export function isRelevantMusicTrack(track: Track, rawQuery: string): boolean {
     );
     if (distinctiveTitleHit && titleHits.length >= Math.ceil(terms.length * 0.5)) return true;
   }
+
+  // Multi-word query: require every useful term, but allow each term to match
+  // as a substring anywhere across title, artist, album, or source metadata.
+  const compactAll = compactAlphaNum(haystack);
+  const anywhereHits = terms.filter((term) => {
+    const compactTerm = compactAlphaNum(term);
+    return term.length >= 3 && (haystack.includes(term) || (compactTerm.length >= 3 && compactAll.includes(compactTerm)));
+  });
+  if (anywhereHits.length === terms.length) return true;
 
   // Multi-word song/artist query: exact phrase OR enough smart/regex/phonetic word matches.
   if (haystack.includes(cleanQ)) return true;
