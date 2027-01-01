@@ -111,6 +111,10 @@ function TrackArtwork({
   );
 }
 
+function trackIdentity(track: Track): string {
+  return `${track.source}:${track.id}`;
+}
+
 function artistCatalogueDuplicateKey(track: Track): string {
   const url = track.streamUrl.trim().toLowerCase();
   const title = compactAlphaNum(cleanTrackTitle(track.title));
@@ -196,8 +200,8 @@ export default function NiceStreamApp() {
   const [muted, setMuted] = useState(false);
 
   const currentTrack = currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex] : null;
-  const favoriteIds = useMemo(() => new Set(favorites.map((t) => t.id)), [favorites]);
-  const downloadIds = useMemo(() => new Set(downloads.map((t) => t.id)), [downloads]);
+  const favoriteIds = useMemo(() => new Set(favorites.map(trackIdentity)), [favorites]);
+  const downloadIds = useMemo(() => new Set(downloads.map(trackIdentity)), [downloads]);
 
   // Derive an artist index from the currently selected online category. Selecting
   // an artist then reuses the normal cross-provider search and playback pipeline.
@@ -527,7 +531,7 @@ export default function NiceStreamApp() {
         setQueue((prevQueue) => {
           const seenIds = new Set(prevQueue.map((t) => t.id));
           const seenUrls = new Set(prevQueue.map((t) => t.streamUrl));
-          const additions = filteredFresh.filter((t) => !seenIds.has(t.id) && !seenUrls.has(t.streamUrl));
+          const additions = filteredFresh.filter((t) => !seenIds.has(trackIdentity(t)) && !seenUrls.has(t.streamUrl));
           return additions.length > 0 ? [...prevQueue, ...additions] : prevQueue;
         });
       }
@@ -662,7 +666,7 @@ export default function NiceStreamApp() {
 
   const recordPlayed = useCallback((track: Track) => {
     setHistory((prev) => {
-      const next = [{ ...track, addedAtMs: Date.now() }, ...prev.filter((t) => t.id !== track.id)].slice(
+      const next = [{ ...track, addedAtMs: Date.now() }, ...prev.filter((t) => trackIdentity(t) !== trackIdentity(track))].slice(
         0,
         50
       );
@@ -718,7 +722,7 @@ export default function NiceStreamApp() {
       }
 
       let playUrl = forceUrl || track.streamUrl;
-      if (!forceUrl && downloadIds.has(track.id)) {
+      if (!forceUrl && downloadIds.has(trackIdentity(track))) {
         const cachedUrl = await getCachedBlobUrl(track.id);
         if (cachedUrl) {
           blobUrlRef.current = cachedUrl;
@@ -764,10 +768,10 @@ export default function NiceStreamApp() {
         if (myId !== relatedReqIdRef.current || controller.signal.aborted) return;
         if (related.length > 0) {
           setQueue((prev) => {
-            const seenIds = new Set(prev.map((t) => t.id));
+            const seenIds = new Set(prev.map(trackIdentity));
             const seenUrls = new Set(prev.map((t) => t.streamUrl));
             const fresh = related.filter(
-              (t) => !seenIds.has(t.id) && !seenUrls.has(t.streamUrl)
+              (t) => !seenIds.has(trackIdentity(t)) && !seenUrls.has(t.streamUrl)
             );
             const updated = fresh.length > 0 ? [...prev, ...fresh] : prev;
             if (preloadRef.current && fresh.length > 0 && prev.length === 1) {
@@ -846,7 +850,7 @@ export default function NiceStreamApp() {
       }
 
       const nextQueue = contextList.length > 0 ? contextList : [track];
-      let idx = nextQueue.findIndex((t) => t.id === track.id);
+      let idx = nextQueue.findIndex((t) => trackIdentity(t) === trackIdentity(track));
       let finalQueue = nextQueue;
       if (idx < 0) {
         finalQueue = [track, ...nextQueue];
@@ -1142,9 +1146,9 @@ export default function NiceStreamApp() {
 
   const toggleFavorite = useCallback((track: Track) => {
     setFavorites((prev) => {
-      const exists = prev.some((t) => t.id === track.id);
+      const exists = prev.some((t) => trackIdentity(t) === trackIdentity(track));
       const next = exists
-        ? prev.filter((t) => t.id !== track.id)
+        ? prev.filter((t) => trackIdentity(t) !== trackIdentity(track))
         : [{ ...track, addedAtMs: Date.now() }, ...prev];
       saveFavorites(next);
       return next;
@@ -1153,10 +1157,10 @@ export default function NiceStreamApp() {
 
   const handleToggleOfflineCache = useCallback(
     async (track: Track) => {
-      if (downloadIds.has(track.id)) {
+      if (downloadIds.has(trackIdentity(track))) {
         await deleteCachedTrack(track.id);
         setDownloads((prev) => {
-          const next = prev.filter((t) => t.id !== track.id);
+          const next = prev.filter((t) => trackIdentity(t) !== trackIdentity(track));
           saveDownloadMeta(next);
           return next;
         });
@@ -1167,7 +1171,7 @@ export default function NiceStreamApp() {
       try {
         const saved = await cacheTrackOffline(track);
         setDownloads((prev) => {
-          const next = [saved, ...prev.filter((t) => t.id !== track.id)];
+          const next = [saved, ...prev.filter((t) => trackIdentity(t) !== trackIdentity(track))];
           saveDownloadMeta(next);
           return next;
         });
@@ -1202,7 +1206,7 @@ export default function NiceStreamApp() {
     setPlaylists((prev) => {
       const next = prev.map((pl) => {
         if (pl.id !== playlistId) return pl;
-        if (pl.tracks.some((t) => t.id === track.id)) return pl;
+        if (pl.tracks.some((t) => trackIdentity(t) === trackIdentity(track))) return pl;
         return { ...pl, tracks: [track, ...pl.tracks] };
       });
       savePlaylists(next);
@@ -1723,8 +1727,8 @@ export default function NiceStreamApp() {
             <div className={`divide-y ${isDark ? 'divide-[#1f1f2a]' : 'divide-slate-200'}`}>
               {activeList.map((track) => {
                 const active = currentTrack?.source === track.source && currentTrack?.id === track.id;
-                const fav = favoriteIds.has(track.id);
-                const cached = downloadIds.has(track.id);
+                const fav = favoriteIds.has(trackIdentity(track));
+                const cached = downloadIds.has(trackIdentity(track));
                 const rtlTitle = containsRtlText(track.title);
                 return (
                   <div
@@ -1902,7 +1906,7 @@ export default function NiceStreamApp() {
                       type="button"
                       onClick={() => toggleFavorite(currentTrack)}
                       className={`px-3 py-1.5 text-xs font-medium rounded-lg border flex items-center gap-1.5 cursor-pointer ${
-                        favoriteIds.has(currentTrack.id)
+                        favoriteIds.has(trackIdentity(currentTrack))
                           ? 'border-[#ff4d5a]/60 text-[#ff4d5a] bg-[#ff4d5a]/10'
                           : isDark
                             ? 'border-[#2c2c38] text-slate-300'
@@ -1911,17 +1915,17 @@ export default function NiceStreamApp() {
                     >
                       <Heart
                         className={`h-3.5 w-3.5 ${
-                          favoriteIds.has(currentTrack.id) ? 'fill-current' : ''
+                          favoriteIds.has(trackIdentity(currentTrack)) ? 'fill-current' : ''
                         }`}
                       />
-                      {favoriteIds.has(currentTrack.id) ? 'Saved' : 'Favorite'}
+                      {favoriteIds.has(trackIdentity(currentTrack)) ? 'Saved' : 'Favorite'}
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleToggleOfflineCache(currentTrack)}
                       disabled={cachingId === currentTrack.id}
                       className={`px-3 py-1.5 text-xs font-medium rounded-lg border flex items-center gap-1.5 cursor-pointer ${
-                        downloadIds.has(currentTrack.id)
+                        downloadIds.has(trackIdentity(currentTrack))
                           ? 'border-teal-500/60 text-teal-500 bg-teal-500/10'
                           : isDark
                             ? 'border-[#2c2c38] text-slate-300'
@@ -1929,7 +1933,7 @@ export default function NiceStreamApp() {
                       }`}
                     >
                       <Download className="h-3.5 w-3.5" />
-                      {downloadIds.has(currentTrack.id) ? 'Cached' : 'Cache'}
+                      {downloadIds.has(trackIdentity(currentTrack)) ? 'Cached' : 'Cache'}
                     </button>
                   </div>
                 </div>
@@ -2073,11 +2077,11 @@ export default function NiceStreamApp() {
                     onClick={() => toggleFavorite(currentTrack)}
                     aria-label="Toggle favorite"
                     className={`flex h-8 w-8 rounded-full items-center justify-center cursor-pointer ${
-                      favoriteIds.has(currentTrack.id) ? 'text-[#ff4d5a]' : 'text-slate-400'
+                      favoriteIds.has(trackIdentity(currentTrack)) ? 'text-[#ff4d5a]' : 'text-slate-400'
                     }`}
                   >
                     <Heart
-                      className={`h-4 w-4 ${favoriteIds.has(currentTrack.id) ? 'fill-current' : ''}`}
+                      className={`h-4 w-4 ${favoriteIds.has(trackIdentity(currentTrack)) ? 'fill-current' : ''}`}
                     />
                   </button>
                 </div>
@@ -2415,7 +2419,7 @@ export default function NiceStreamApp() {
                       <span className="w-5 shrink-0 text-center text-[10px] text-slate-500">{index + 1}</span>
                       <TrackArtwork url={track.artworkUrl} title={track.title} size="sm" />
                       <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{track.title}</span><span className="block truncate text-[10px] text-slate-500">{track.artist}</span></span>
-                      {currentTrack?.source === track.source && currentTrack?.id === track.id && isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                      {currentTrack?.source === track.source && currentTrack?.source === track.source && currentTrack?.source === track.source && currentTrack?.id === track.id && isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                     </button>
                   ))}
                   {audiusArtistError && <div className="mx-2 my-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-600">{audiusArtistError}</div>}
@@ -2539,7 +2543,7 @@ export default function NiceStreamApp() {
                       <span className="block truncate text-xs font-semibold">{track.title}</span>
                       <span className="block truncate text-[10px] text-slate-500">{track.artist}</span>
                     </span>
-                    {currentTrack?.id === track.id && isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                    {currentTrack?.source === track.source && currentTrack?.source === track.source && currentTrack?.id === track.id && isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                   </button>
                 ))
               ) : (
