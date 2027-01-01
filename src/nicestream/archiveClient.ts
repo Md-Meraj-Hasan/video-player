@@ -433,7 +433,7 @@ export async function searchArchiveTracksDeep(
   // Generic recovery pass: when the strict full-query search is sparse, search
   // the strongest words independently. This works for any song/artist/album and
   // avoids maintaining a hand-written catalogue of individual tracks.
-  if (startPage === 1 && hasUserQuery && out.length < 4 && !signal?.aborted) {
+  if (startPage === 1 && hasUserQuery && out.length < 8 && !signal?.aborted) {
     const words = normalizeSearchQuery(query)
       .split(/\s+/)
       .filter((word) => word.length >= 4);
@@ -443,7 +443,7 @@ export async function searchArchiveTracksDeep(
     ]);
     const focusWords = [...new Set(words.filter((word) => !genericWords.has(word)))]
       .sort((a, b) => b.length - a.length)
-      .slice(0, 3);
+      .slice(0, 4);
     if (focusWords.length > 0) {
       onProgress?.(`Expanding search using ${focusWords.length} distinctive query terms...`);
       const fallbackPages = await Promise.allSettled(
