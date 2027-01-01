@@ -151,6 +151,14 @@ function matchesSelectedCategory(track: Track, selectedTag: string): boolean {
   return true;
 }
 
+const YOUNUS_OFFICIAL_KALAM = [
+  { title: 'Chehra e Gohar Shahi', videoId: 'QfoQuILyPd4', appleUrl: 'https://music.apple.com/us/album/chehra-e-gohar-shahi-single/6845501581' },
+  { title: 'Riaz E Mann', appleUrl: 'https://music.apple.com/us/album/riaz-e-mann/1833001514?i=1833001518' },
+  { title: 'Ho Ke Zam Zaat e Gohar Mein (Echoes of Zikr)', videoId: '7P1zePhwemk', appleUrl: 'https://music.apple.com/us/artist/younus-algohar/413938072' },
+  { title: 'Main Ne Gohar Ko Paya Hai', appleUrl: 'https://music.apple.com/us/album/main-ne-gohar-ko-paya-hai/1598172471?i=1598172472' },
+  { title: 'Gohar Ki Azmat', videoId: '6Bsr_hVAPAk', appleUrl: 'https://music.apple.com/us/artist/younus-algohar/413938072' },
+] as const;
+
 function artistCatalogueDuplicateKey(track: Track): string {
   const url = track.streamUrl.trim().toLowerCase();
   const title = compactAlphaNum(cleanTrackTitle(track.title));
@@ -203,6 +211,7 @@ export default function NiceStreamApp() {
   const [selectedAudiusArtist, setSelectedAudiusArtist] = useState<AudiusArtistProfile | null>(null);
   const selectedAudiusArtistRef = useRef<AudiusArtistProfile | null>(null);
   const [audiusArtistTracks, setAudiusArtistTracks] = useState<Track[]>([]);
+  const [officialYounusVideoId, setOfficialYounusVideoId] = useState<string | null>(null);
   const [audiusArtistLoading, setAudiusArtistLoading] = useState(false);
   const [audiusArtistLoadingMore, setAudiusArtistLoadingMore] = useState(false);
   const [audiusArtistHasMore, setAudiusArtistHasMore] = useState(false);
@@ -1517,7 +1526,12 @@ export default function NiceStreamApp() {
                     <button
                       key={tag}
                       type="button"
-                      onClick={() => setSelectedTag(tag)}
+                      onClick={() => {
+                        setSelectedTag(tag);
+                        if (tag === 'Younus AlGohar') {
+                          setSelectedAudiusArtist({ id: 'nicestream:younus-algohar', name: 'Younus AlGohar', handle: 'Younus AlGohar', followerCount: 0 });
+                        }
+                      }}
                       className={`px-3.5 py-1.5 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#ff4d5a] border-[#ff4d5a] text-white'
@@ -2531,6 +2545,33 @@ export default function NiceStreamApp() {
               <button type="button" onClick={() => setSelectedAudiusArtist(null)} className="rounded-lg p-2 text-slate-400 hover:text-current" aria-label="Close artist songs"><X className="h-4 w-4" /></button>
             </div>
             <div className="max-h-[65vh] min-h-0 overflow-y-auto p-2">
+              {selectedAudiusArtist.id === 'nicestream:younus-algohar' && (
+                <div className="mb-3 rounded-xl border border-[#ff4d5a]/30 p-3">
+                  <div className="mb-2 text-[11px] font-semibold text-[#ff4d5a]">Verified official kalam · ALRA TV / Younus AlGohar</div>
+                  <div className="space-y-1">
+                    {YOUNUS_OFFICIAL_KALAM.map((item) => (
+                      <div key={item.title} className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-slate-500/10">
+                        <span className="min-w-0 flex-1 truncate text-xs font-semibold">{item.title}</span>
+                        {item.videoId && (
+                          <button type="button" onClick={() => setOfficialYounusVideoId(item.videoId)} className="shrink-0 rounded-md bg-[#ff4d5a] px-2.5 py-1 text-[10px] font-semibold text-white">Play video</button>
+                        )}
+                        <a href={item.appleUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 rounded-md border border-slate-500/30 px-2.5 py-1 text-[10px] font-semibold">Apple Music</a>
+                      </div>
+                    ))}
+                  </div>
+                  {officialYounusVideoId && (
+                    <div className="mt-3 overflow-hidden rounded-xl bg-black">
+                      <div className="flex items-center justify-between px-2 py-1.5 text-[10px] text-white">
+                        <span>Official ALRA TV video</span>
+                        <button type="button" onClick={() => setOfficialYounusVideoId(null)} className="px-2 py-1">Close</button>
+                      </div>
+                      <div className="aspect-video w-full">
+                        <iframe title="Younus AlGohar official kalam" src={`https://www.youtube-nocookie.com/embed/${officialYounusVideoId}?autoplay=1&playsinline=1`} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen className="h-full w-full border-0" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {audiusArtistLoading ? (
                 <div className="p-5 text-center text-xs text-slate-500">Loading artist songs…</div>
               ) : audiusArtistTracks.length ? (
