@@ -138,6 +138,22 @@ class MerajMediaPlayerPlugin : Plugin() {
         }
     }
 
+    @PluginMethod fun getAudioInfo(call: PluginCall) = withController(call) { p ->
+        val audioGroup = p.currentTracks.groups.firstOrNull { group ->
+            group.type == C.TRACK_TYPE_AUDIO && group.isTrackSelected(0)
+        } ?: p.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO }
+        val format = audioGroup?.getTrackFormat(0)
+        call.resolve(JSObject().apply {
+            put("mimeType", format?.sampleMimeType ?: "")
+            put("codecs", format?.codecs ?: "")
+            put("sampleRate", format?.sampleRate?.takeIf { it > 0 } ?: 0)
+            put("channels", format?.channelCount?.takeIf { it > 0 } ?: 0)
+            put("bitrate", format?.bitrate?.takeIf { it > 0 } ?: 0)
+            put("width", format?.width?.takeIf { it > 0 } ?: 0)
+            put("height", format?.height?.takeIf { it > 0 } ?: 0)
+        })
+    }
+
     @PluginMethod fun getState(call: PluginCall) = withController(call) { p ->
         call.resolve(JSObject().apply { put("isPlaying", p.isPlaying); put("position", p.currentPosition); put("duration", p.duration.coerceAtLeast(0L)); put("playbackState", p.playbackState); put("currentIndex", p.currentMediaItemIndex); put("mediaId", p.currentMediaItem?.mediaId ?: "") })
     }
