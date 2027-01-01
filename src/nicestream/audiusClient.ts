@@ -391,7 +391,7 @@ export async function searchAudiusPlaylists(
     ...(key === 'gazal' ? ['ghazal', 'urdu ghazal', 'pakistani ghazal'] : []),
     ...(key === 'album' ? ['indian music album', 'bollywood album'] : []),
     ...(key === 'movie' ? ['bollywood soundtrack', 'hindi film songs'] : []),
-  ])].filter(Boolean).slice(0, 7);
+  ])].filter(Boolean);
   const settled = await Promise.allSettled(queries.map(async (query) => {
     const { response, apiBase } = await fetchAudiusResponse(
       base,
