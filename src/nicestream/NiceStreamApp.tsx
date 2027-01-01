@@ -27,7 +27,7 @@ import {
   Check,
 } from 'lucide-react';
 import { searchArchiveTracksDeep } from './archiveClient';
-import { fetchAudiusPlaylistTracks, searchAudiusArtists, searchAudiusPlaylists, searchAudiusTracksDeep, type AudiusArtistProfile, type AudiusPlaylistCollection } from './audiusClient';
+import { fetchAudiusArtistTracks, fetchAudiusPlaylistTracks, searchAudiusArtists, searchAudiusPlaylists, searchAudiusTracksDeep, type AudiusArtistProfile, type AudiusPlaylistCollection } from './audiusClient';
 import { discoverSongMetadata, getCanonicalSongSearchQuery, type SongMetadataResult } from './songMetadataClient';
 import ArchiveFolderModal from './ArchiveFolderModal';
 import { fetchRelatedTracks } from './relatedRadio';
@@ -139,7 +139,7 @@ export default function NiceStreamApp() {
   const [playlistModalTrack, setPlaylistModalTrack] = useState<Track | null>(null);
   const [openFolderId, setOpenFolderId] = useState<string | null>(null);
   const [audiusArtists, setAudiusArtists] = useState<AudiusArtistProfile[]>([]);
-  const [audiusArtistsLoading, setAudiusArtistsLoading] = useState(false);
+  const [audiusArtistsLoading, setAudiusArtistsLoading] = useState(false);\n  const [selectedAudiusArtist, setSelectedAudiusArtist] = useState<AudiusArtistProfile | null>(null);\n  const [audiusArtistTracks, setAudiusArtistTracks] = useState<Track[]>([]);\n  const [audiusArtistLoading, setAudiusArtistLoading] = useState(false);\n  const [audiusArtistError, setAudiusArtistError] = useState<string | null>(null);
   const [audiusCollections, setAudiusCollections] = useState<AudiusPlaylistCollection[]>([]);
   const [audiusCollectionsLoading, setAudiusCollectionsLoading] = useState(false);
   const [selectedAudiusCollection, setSelectedAudiusCollection] = useState<AudiusPlaylistCollection | null>(null);
@@ -273,6 +273,31 @@ export default function NiceStreamApp() {
       });
     return () => controller.abort();
   }, [selectedAudiusCollection]);
+
+  useEffect(() => {
+    if (!selectedAudiusArtist) {
+      setAudiusArtistTracks([]);
+      setAudiusArtistError(null);
+      return;
+    }
+    const controller = new AbortController();
+    setAudiusArtistLoading(true);
+    setAudiusArtistError(null);
+    fetchAudiusArtistTracks(selectedAudiusArtist.id, controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setAudiusArtistTracks(items);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setAudiusArtistTracks([]);
+          setAudiusArtistError(error instanceof Error ? error.message : 'Unable to load this artist.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAudiusArtistLoading(false);
+      });
+    return () => controller.abort();
+  }, [selectedAudiusArtist]);
 
   const showNotice = useCallback((msg: string) => {
     setNotice(msg);
@@ -1381,13 +1406,7 @@ export default function NiceStreamApp() {
                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                       {audiusArtists.map((artist) => (
                         <button key={artist.id} type="button"
-                          onClick={() => {
-                            setSearchInput(artist.name);
-                            setDebouncedQuery(artist.name);
-                            setMetadataSearchQuery('');
-                            setMetadataResult(null);
-                            setMetadataError(null);
-                          }}
+                          onClick={() => setSelectedAudiusArtist(artist)}
                           className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${isDark ? 'border-[#30303d] bg-[#1b1b25] text-slate-300 hover:border-[#ff4d5a] hover:text-white' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#ff4d5a]'}`}
                           title={artist.handle ? `@${artist.handle} · ${artist.followerCount.toLocaleString()} followers` : `Search songs by ${artist.name}`}>
                           {artist.name}
@@ -2310,6 +2329,38 @@ export default function NiceStreamApp() {
           </div>
         </div>
       )}
+      {selectedAudiusArtist && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3">
+          <div className={`flex max-h-[86vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border ${isDark ? 'border-[#30303d] bg-[#15151e] text-white' : 'border-slate-200 bg-white text-slate-900'}`}>
+            <div className="flex items-center justify-between gap-3 border-b border-slate-500/20 px-4 py-3">
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-bold">{selectedAudiusArtist.name}</h3>
+                <p className="truncate text-[11px] text-slate-500">Artist songs · Audius · {audiusArtistTracks.length} loaded</p>
+              </div>
+              <button type="button" onClick={() => setSelectedAudiusArtist(null)} className="rounded-lg p-2 text-slate-400 hover:text-current" aria-label="Close artist songs"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-2">
+              {audiusArtistLoading ? (
+                <div className="p-5 text-center text-xs text-slate-500">Loading artist songs…</div>
+              ) : audiusArtistError ? (
+                <div className="p-5 text-center text-xs text-amber-500">{audiusArtistError}</div>
+              ) : audiusArtistTracks.length ? (
+                audiusArtistTracks.map((track, index) => (
+                  <button key={track.id} type="button" onClick={() => playTrack(track, audiusArtistTracks, 'default')} className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-slate-500/10 ${currentTrack?.id === track.id ? 'text-[#ff4d5a]' : ''}`}>
+                    <span className="w-5 shrink-0 text-center text-[10px] text-slate-500">{index + 1}</span>
+                    <TrackArtwork url={track.artworkUrl} title={track.title} size="sm" />
+                    <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{track.title}</span><span className="block truncate text-[10px] text-slate-500">{track.artist}</span></span>
+                    {currentTrack?.id === track.id && isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                  </button>
+                ))
+              ) : (
+                <div className="p-5 text-center text-xs text-slate-500">No playable tracks were returned for this Audius artist.</div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {selectedAudiusCollection && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3">
           <div className={`flex max-h-[86vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border ${isDark ? 'border-[#30303d] bg-[#15151e] text-white' : 'border-slate-200 bg-white text-slate-900'}`}>
