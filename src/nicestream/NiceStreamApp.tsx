@@ -26,7 +26,7 @@ import {
   Monitor,
   Check,
 } from 'lucide-react';
-import { searchArchiveTracksDeep } from './archiveClient';
+import { searchArchiveCollectionFolders, searchArchiveTracksDeep, type ArchiveDocMeta } from './archiveClient';
 import { fetchAudiusArtistTracks, fetchAudiusPlaylistTracks, searchAudiusArtists, searchAudiusPlaylists, searchAudiusTracksDeep, type AudiusArtistProfile, type AudiusPlaylistCollection } from './audiusClient';
 import { discoverSongMetadata, getCanonicalSongSearchQuery, type SongMetadataResult } from './songMetadataClient';
 import ArchiveFolderModal from './ArchiveFolderModal';
@@ -143,6 +143,7 @@ export default function NiceStreamApp() {
   const [phonePreview, setPhonePreview] = useState(false);
 
   const [tracks, setTracks] = useState<Track[]>([]);
+  const [collectionSearchResults, setCollectionSearchResults] = useState<ArchiveDocMeta[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [scanProgress, setScanProgress] = useState<string | null>(null);
@@ -468,6 +469,31 @@ export default function NiceStreamApp() {
       setScanProgress(searchQuery ? `Deep searching "${searchQuery}"...` : null);
     }
     setLoadError(null);
+
+    const folderOnlySearch = activeTab === 'home' && !!searchQuery.trim() && (selectedTag === 'Movie' || selectedTag === 'Album');
+    if (folderOnlySearch) {
+      setTracks([]);
+      setCollectionSearchResults([]);
+      setHasMoreResults(false);
+      setScanProgress(`Searching matching ${selectedTag.toLowerCase()} folders…`);
+      try {
+        const folders = await searchArchiveCollectionFolders(searchQuery, selectedTag, controller.signal);
+        if (myReqId !== requestIdRef.current || controller.signal.aborted) return;
+        setCollectionSearchResults(folders);
+      } catch (error) {
+        if (myReqId === requestIdRef.current && !controller.signal.aborted) {
+          setLoadError(error instanceof Error ? error.message : 'Unable to search Archive folders.');
+        }
+      } finally {
+        if (myReqId === requestIdRef.current && !controller.signal.aborted) {
+          setScanProgress(null);
+          setIsLoading(false);
+          setIsLoadingMore(false);
+        }
+      }
+      return;
+    }
+    setCollectionSearchResults([]);
 
     const allowAudius = true;
     const allowArchive = true;
@@ -1698,6 +1724,25 @@ export default function NiceStreamApp() {
                 Retry Search
               </button>
             </div>
+          ) : activeList.length === 0 && activeTab === 'home' && collectionSearchResults.length > 0 ? (
+            <div className="grid gap-2">
+              {collectionSearchResults.map((folder) => (
+                <button
+                  key={folder.identifier}
+                  type="button"
+                  onClick={() => setOpenFolderId(folder.identifier)}
+                  className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${isDark ? 'border-[#30303d] bg-[#181822] text-white hover:border-[#ff4d5a]' : 'border-slate-200 bg-white text-slate-900 hover:border-[#ff4d5a]'}`}
+                  title={`Open ${folder.title}`}
+                >
+                  <FolderOpen className="h-5 w-5 shrink-0 text-[#ff4d5a]" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{folder.title}</span>
+                    <span className="block truncate text-[11px] text-slate-500">{folder.creator} · Internet Archive</span>
+                  </span>
+                  <span className="text-[10px] text-slate-500">Open folder</span>
+                </button>
+              ))}
+            </div>
           ) : activeList.length === 0 ? (
             <div
               className={`rounded-xl border p-8 text-center ${
@@ -1706,7 +1751,7 @@ export default function NiceStreamApp() {
             >
               <p className="text-sm text-slate-500 dark:text-slate-400">
                 {activeTab === 'home'
-                  ? 'No open tracks matched those pages. Try scanning deeper or searching "ghazal", "sufi", or "qawwali".'
+                  ? (selectedTag === 'Movie' || selectedTag === 'Album') && debouncedQuery ? `No matching ${selectedTag.toLowerCase()} folders found.` : 'No open tracks matched those pages. Try scanning deeper or searching "ghazal", "sufi", or "qawwali".'
                   : activeTab === 'favorites'
                     ? 'No favorite tracks yet. Tap the heart icon on any track to save it here.'
                     : 'No cached offline tracks yet. Tap the download icon on a track to save it locally.'}
