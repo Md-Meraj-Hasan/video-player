@@ -55,7 +55,10 @@ import {
 } from './libraryStorage';
 import {
   cleanTrackTitle,
+  compactAlphaNum,
   containsRtlText,
+  matchesFuzzyTerm,
+  normalizeSearchQuery,
   DISCOVERY_TAGS,
   DiscoveryTag,
   formatBytes,
@@ -67,6 +70,37 @@ import {
   sourceLabel,
   Track,
 } from './types';
+
+function rankLocalLibraryMatches(library: Track[], rawQuery: string): Track[] {
+  const query = normalizeSearchQuery(rawQuery);
+  const terms = query.split(/\\s+/).filter((term) => term.length >= 2);
+  if (!terms.length) return [];
+  const compactQuery = compactAlphaNum(query);
+  return library
+    .map((track) => {
+      const haystack = normalizeSearchQuery(
+        [track.title, track.artist, ...track.tags].filter(Boolean).join(' ')
+      );
+      const compactHaystack = compactAlphaNum(haystack);
+      const termScores = terms.map((term) => {
+        if (haystack.includes(term) || compactHaystack.includes(compactAlphaNum(term))) {
+          const words = haystack.split(/[^\\p{L}\\p{N}]+/u).filter(Boolean);
+          return words.some((word) => word.startsWith(term)) ? 120 : 100;
+        }
+        return matchesFuzzyTerm(haystack, term) ? 65 : 0;
+      });
+      if (termScores.some((score) => score === 0)) return null;
+      let score = termScores.reduce((sum, value) => sum + value, 0);
+      if (haystack.includes(query) || (compactQuery.length >= 4 && compactHaystack.includes(compactQuery))) {
+        score += 1000;
+      }
+      if (track.title.toLowerCase().includes(query)) score += 250;
+      return { track, score };
+    })
+    .filter((item): item is { track: Track; score: number } => item !== null)
+    .sort((a, b) => b.score - a.score || a.track.title.localeCompare(b.track.title))
+    .map((item) => item.track);
+}
 
 type TabId = 'home' | 'favorites' | 'downloads';
 
@@ -122,6 +156,8 @@ export default function NiceStreamApp() {
   const [phonePreview, setPhonePreview] = useState(false);
 
   const [tracks, setTracks] = useState<Track[]>([]);
+  const [localLibrary, setLocalLibrary] = useState<Track[]>([]);
+  const [localLibraryStatus, setLocalLibraryStatus] = useState<'loading' | 'ready' | 'denied' | 'error'>('loading');
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [scanProgress, setScanProgress] = useState<string | null>(null);
@@ -179,6 +215,66 @@ export default function NiceStreamApp() {
     else root.classList.remove('dark');
     saveTheme(theme);
   }, [theme]);
+
+  // Build a recursive on-device music index through Android MediaStore.
+  // MediaStore returns audio files from nested shared-storage folders, with RELATIVE_PATH.
+  useEffect(() => {
+    if (window.parent === window) {
+      setLocalLibraryStatus('ready');
+      return;
+    }
+    const requestId = `nicestream-library-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const timeout = window.setTimeout(() => setLocalLibraryStatus('error'), 25000);
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent || event.data?.type !== 'nice-stream-native-result' || event.data?.requestId !== requestId) return;
+      window.clearTimeout(timeout);
+      window.removeEventListener('message', onMessage);
+      if (!event.data.ok) {
+        setLocalLibraryStatus('error');
+        return;
+      }
+      const result = event.data.result || {};
+      if (result.permissionDenied) {
+        setLocalLibraryStatus('denied');
+        return;
+      }
+      const items = Array.isArray(result.items) ? result.items : [];
+      const indexed: Track[] = items.map((item: Record<string, unknown>) => {
+        const rawName = String(item.name || 'Unknown audio');
+        const title = cleanTrackTitle(rawName.replace(/\\.(mp3|m4a|aac|wav|ogg|flac|opus|wma)$/i, ''));
+        const path = String(item.relativePath || 'Device music');
+        const artist = String(item.artist || 'Unknown artist');
+        const album = String(item.album || 'Unknown album');
+        return {
+          id: `local:${String(item.id || item.uri || rawName)}`,
+          title: title || rawName,
+          artist,
+          source: 'local' as const,
+          streamUrl: String(item.uri || ''),
+          durationSeconds: Math.max(0, Math.round(Number(item.duration || 0) / 1000)),
+          quality: 'unknown' as const,
+          bitrateKbps: 0,
+          formatLabel: 'On-device',
+          tags: [path, album, rawName].filter(Boolean),
+          license: 'Local device file',
+          isMp3: true,
+        };
+      }).filter((track) => track.streamUrl.startsWith('content://') || track.streamUrl.startsWith('file://'));
+      setLocalLibrary(indexed);
+      setLocalLibraryStatus('ready');
+    };
+    window.addEventListener('message', onMessage);
+    window.parent.postMessage({
+      bridge: 'nice-stream-native',
+      requestId,
+      action: 'scan',
+      payload: { type: 'audio' },
+    }, '*');
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener('message', onMessage);
+    };
+  }, []);
 
   // Keep the original app's dark/light appearance in sync with Nice Multimedia's theme selector.
   useEffect(() => {
@@ -980,7 +1076,13 @@ export default function NiceStreamApp() {
     showNotice(`Added "${track.title}" to playlist.`);
   };
 
-  const activeList = activeTab === 'home' ? tracks : activeTab === 'favorites' ? favorites : downloads;
+  const localSearchResults = useMemo(
+    () => (debouncedQuery ? rankLocalLibraryMatches(localLibrary, debouncedQuery) : []),
+    [localLibrary, debouncedQuery]
+  );
+  const activeList = activeTab === 'home'
+    ? (debouncedQuery ? rankTracksForSearch([...localSearchResults, ...tracks], debouncedQuery) : tracks)
+    : activeTab === 'favorites' ? favorites : downloads;
   const effectiveDuration = durationSec > 0 ? durationSec : currentTrack?.durationSeconds || 0;
   const progressPct = effectiveDuration > 0 ? Math.min(100, (positionSec / effectiveDuration) * 100) : 0;
   const bufferedPct = effectiveDuration > 0 ? Math.min(100, (bufferedSec / effectiveDuration) * 100) : 0;
@@ -1206,6 +1308,17 @@ export default function NiceStreamApp() {
                 })}
                 </div>
               </div>
+              {debouncedQuery && (
+                <div className="px-3 pt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  {localLibraryStatus === 'loading'
+                    ? 'Indexing on-device music folders and subfolders…'
+                    : localLibraryStatus === 'denied'
+                      ? 'Allow audio access to include music from your phone folders.'
+                      : localLibraryStatus === 'error'
+                        ? 'On-device library scan unavailable; online search is still active.'
+                        : `On-device search: ${localSearchResults.length} match(es) across ${localLibrary.length} indexed audio files.`}
+                </div>
+              )}
               {metadataError && (
                 <div role="status" className="mx-3 mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
                   Song identification: {metadataError}
