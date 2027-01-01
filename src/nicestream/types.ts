@@ -1,4 +1,4 @@
-export type TrackSource = 'audius' | 'archive' | 'jamendo';
+export type TrackSource = 'audius' | 'archive' | 'jamendo' | 'local';
 
 export type AudioQuality = 'flac' | 'kbps320' | 'kbps128' | 'unknown';
 
@@ -103,6 +103,8 @@ export function sourceLabel(source: TrackSource): string {
       return 'Internet Archive';
     case 'jamendo':
       return 'Jamendo CC';
+    case 'local':
+      return 'On this device';
   }
 }
 
