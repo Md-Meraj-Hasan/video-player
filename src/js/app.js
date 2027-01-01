@@ -150,6 +150,7 @@ function renderAll(){let all=tracks.map((_,i)=>i);renderHomeFolders();renderHome
        await NativePlayer.setQueue({items:nativeTracks.map(x=>({id:String(x.id||x.uri),uri:x.uri,title:x.name,artist:x.artist})),startIndex:Math.max(0,startIndex),repeatOne:repeatMode===2});
        nativeQueueSignature=queueSignature;
      }
+     await NativePlayer.setStereoWidth({strength:stereoWidth});
      nativeIsPlaying=true;await pollNativeState();
    }catch(e){nativeIsPlaying=false;syncNow();toast('Could not play this audio file on this device.');console.error(e)}
    return;
