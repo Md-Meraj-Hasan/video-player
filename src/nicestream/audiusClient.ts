@@ -179,6 +179,75 @@ async function fetchAudiusQuery(
   return { tracks: parseAudiusTracks(json, base), rawCount };
 }
 
+export interface AudiusArtistProfile {
+  id: string;
+  name: string;
+  handle: string;
+  followerCount: number;
+  artworkUrl?: string;
+}
+
+function parseAudiusArtists(payload: unknown): AudiusArtistProfile[] {
+  if (!payload || typeof payload !== 'object') return [];
+  const data = (payload as { data?: unknown }).data;
+  if (!Array.isArray(data)) return [];
+  const seen = new Set<string>();
+  const artists: AudiusArtistProfile[] = [];
+  for (const raw of data) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const id = String(item.id || '').trim();
+    const handle = String(item.handle || '').trim();
+    const name = String(item.name || handle).trim();
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    const picture = item.profile_picture && typeof item.profile_picture === 'object'
+      ? item.profile_picture as Record<string, unknown>
+      : {};
+    artists.push({
+      id,
+      name,
+      handle,
+      followerCount: typeof item.follower_count === 'number' ? item.follower_count : 0,
+      artworkUrl: String(picture['480x480'] || picture['150x150'] || '').trim() || undefined,
+    });
+  }
+  return artists;
+}
+
+export async function searchAudiusArtists(
+  category: string,
+  signal?: AbortSignal
+): Promise<AudiusArtistProfile[]> {
+  const base = await resolveAudiusHost(signal);
+  const key = category.trim().toLowerCase();
+  const queries = [...new Set([category, ...(CATEGORY_SEARCH_ALIASES[key] || [])])].filter(Boolean).slice(0, 6);
+  const settled = await Promise.allSettled(queries.map(async (query) => {
+    const url = `${base}/v1/users/search?query=${encodeURIComponent(query)}&app_name=${APP_NAME}&limit=20`;
+    let response = await fetchWithTimeout(url, 9500, signal);
+    if (!response.ok && base !== DEFAULT_AUDIUS_BASE) {
+      response = await fetchWithTimeout(
+        `${DEFAULT_AUDIUS_BASE}/v1/users/search?query=${encodeURIComponent(query)}&app_name=${APP_NAME}&limit=20`,
+        9500,
+        signal
+      );
+    }
+    if (!response.ok) throw new Error(`Audius artists HTTP ${response.status}`);
+    return parseAudiusArtists(await response.json());
+  }));
+  const unique = new Map<string, AudiusArtistProfile>();
+  for (const result of settled) {
+    if (result.status !== 'fulfilled') continue;
+    for (const artist of result.value) {
+      const current = unique.get(artist.id);
+      if (!current || artist.followerCount > current.followerCount) unique.set(artist.id, artist);
+    }
+  }
+  return [...unique.values()]
+    .sort((a, b) => b.followerCount - a.followerCount || a.name.localeCompare(b.name))
+    .slice(0, 30);
+}
+
 export interface AudiusPlaylistCollection {
   id: string;
   title: string;
