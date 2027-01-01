@@ -155,7 +155,7 @@ const YOUNUS_OFFICIAL_KALAM = [
   { title: 'Chehra e Gohar Shahi', videoId: 'QfoQuILyPd4', appleUrl: 'https://music.apple.com/us/album/chehra-e-gohar-shahi-single/6845501581' },
   { title: 'Riaz E Mann', appleUrl: 'https://music.apple.com/us/album/riaz-e-mann/1833001514?i=1833001518' },
   { title: 'Ho Ke Zam Zaat e Gohar Mein (Echoes of Zikr)', videoId: '7P1zePhwemk', appleUrl: 'https://music.apple.com/us/artist/younus-algohar/413938072' },
-  { title: 'Main Ne Gohar Ko Paya Hai', appleUrl: 'https://music.apple.com/us/album/main-ne-gohar-ko-paya-hai/1598172471?i=1598172472' },
+  { title: 'Main Ne Gohar Ko Paya Hai', videoId: 'eyH-J8u5W7M', appleUrl: 'https://music.apple.com/us/album/main-ne-gohar-ko-paya-hai/1598172471?i=1598172472' },
   { title: 'Gohar Ki Azmat', videoId: '6Bsr_hVAPAk', appleUrl: 'https://music.apple.com/us/artist/younus-algohar/413938072' },
 ] as const;
 
