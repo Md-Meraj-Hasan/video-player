@@ -259,7 +259,7 @@ export async function searchArchiveCollectionFolders(
   const categoryTerms = category === 'Movie'
     ? '(title:(movie OR film OR soundtrack OR cinema OR bollywood OR tollywood OR kollywood) OR subject:(movie OR film OR soundtrack OR cinema))'
     : '(title:(album OR collection OR compilation OR discography OR soundtrack) OR subject:(album OR collection OR compilation OR soundtrack))';
-  const queryTerms = buildQuery(cleanQuery).replace(/^mediatype:\\(audio\\) AND /, '');
+  const queryTerms = `(${buildQuery(cleanQuery)})`;
   const q = `mediatype:(audio) AND ${categoryTerms} AND ${queryTerms}`;
   const pages = await Promise.all([
     fetchArchiveSearchPage(q, 1, 30, signal),
