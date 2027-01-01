@@ -1538,7 +1538,10 @@ export default function NiceStreamApp() {
                       onClick={() => {
                         setSelectedTag(tag);
                         if (tag === 'Younus AlGohar') {
-                          setSelectedAudiusArtist({ id: 'nicestream:younus-algohar', name: 'Younus AlGohar', handle: 'Younus AlGohar', followerCount: 0 });
+                          setSelectedAudiusArtist(null);
+                          setOfficialYounusVideoId(null);
+                        } else if (selectedAudiusArtist?.id === 'nicestream:younus-algohar') {
+                          setSelectedAudiusArtist(null);
                         }
                       }}
                       className={`px-3.5 py-1.5 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
@@ -1554,7 +1557,24 @@ export default function NiceStreamApp() {
                   );
                 })}
                 </div>
-                {selectedTag !== 'All' && !debouncedQuery && categoryArtists.length > 0 && (
+                {selectedTag === 'Younus AlGohar' && !debouncedQuery && (
+                  <div className={`border-t px-2.5 py-3 ${isDark ? 'border-[#292935]' : 'border-slate-200'}`}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAudiusArtist({ id: 'nicestream:younus-algohar', name: 'Younus AlGohar', handle: 'Younus AlGohar', followerCount: 0 })}
+                      className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${isDark ? 'border-[#ff4d5a]/50 bg-[#211820] hover:bg-[#2a1d25]' : 'border-rose-200 bg-rose-50 hover:bg-rose-100'}`}
+                      title="Open the single Younus AlGohar kalam folder"
+                    >
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#ff4d5a]/15 text-[#ff4d5a]"><FolderOpen className="h-6 w-6" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-bold">Younus AlGohar</span>
+                        <span className="mt-0.5 block text-[10px] text-slate-500">One artist folder · official kalam and recordings</span>
+                      </span>
+                      <span className="text-[10px] font-semibold text-[#ff4d5a]">Open folder →</span>
+                    </button>
+                  </div>
+                )}
+                {selectedTag !== 'All' && selectedTag !== 'Younus AlGohar' && !debouncedQuery && categoryArtists.length > 0 && (
                   <div className={`border-t px-2.5 py-2 ${isDark ? 'border-[#292935]' : 'border-slate-200'}`}>
                     <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                       <Music className="h-3 w-3" /> Artists in {selectedTag}
@@ -1580,7 +1600,7 @@ export default function NiceStreamApp() {
                     </div>
                   </div>
                 )}
-                {selectedTag !== 'All' && !debouncedQuery && (
+                {selectedTag !== 'All' && selectedTag !== 'Younus AlGohar' && !debouncedQuery && (
                   <div className={`border-t px-2.5 py-2 ${isDark ? 'border-[#292935]' : 'border-slate-200'}`}>
                     <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                       <Music className="h-3 w-3" /> Online Audius artists in {selectedTag}
@@ -1618,7 +1638,7 @@ export default function NiceStreamApp() {
                     </div>}
                   </div>
                 )}
-                {selectedTag !== 'All' && !debouncedQuery && categoryArchiveCollections.length > 0 && (
+                {selectedTag !== 'All' && selectedTag !== 'Younus AlGohar' && !debouncedQuery && categoryArchiveCollections.length > 0 && (
                   <div className={`border-t px-2.5 py-2 ${isDark ? 'border-[#292935]' : 'border-slate-200'}`}>
                     <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                       <FolderOpen className="h-3 w-3" /> Internet Archive folders in {selectedTag}
