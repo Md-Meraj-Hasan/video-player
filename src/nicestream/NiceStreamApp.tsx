@@ -2547,7 +2547,9 @@ export default function NiceStreamApp() {
                     } catch (error) {
                       setAudiusArtistError(error instanceof Error ? error.message : 'Unable to load more artist songs.');
                     } finally {
-                      setAudiusArtistLoadingMore(false);
+                      if (selectedAudiusArtistRef.current?.id === selectedAudiusArtist.id) {
+                        setAudiusArtistLoadingMore(false);
+                      }
                     }
                   }}
                   className="my-2 w-full rounded-xl border border-slate-500/30 px-3 py-2 text-xs font-semibold disabled:opacity-50"
