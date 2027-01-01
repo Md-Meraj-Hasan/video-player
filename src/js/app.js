@@ -56,6 +56,30 @@ window.addEventListener('message', async event => {
 });
 
 window.addEventListener('message', async (event) => {
+  if (!streamMusicFrame || event.source !== streamMusicFrame.contentWindow) return;
+  const message = event.data;
+  if (!message || message.bridge !== 'nice-stream-native' || !message.requestId) return;
+  const reply = { type: 'nice-stream-native-result', requestId: message.requestId };
+  try {
+    if (message.action === 'scan') {
+      const permission = await VideoPermissionBridge.requestIfNeeded();
+      if (!permission?.granted) {
+        reply.result = { items: [], permissionDenied: true };
+      } else {
+        reply.result = await VideoScannerBridge.scan({ type: 'audio' });
+      }
+    } else {
+      throw new Error('Unsupported NiceStream native action');
+    }
+    reply.ok = true;
+  } catch (error) {
+    reply.ok = false;
+    reply.error = String(error?.message || error || 'Could not scan device music');
+  }
+  event.source.postMessage(reply, '*');
+});
+
+window.addEventListener('message', async (event) => {
   if (!videoFrameBridge || event.source !== videoFrameBridge.contentWindow) return;
   const message = event.data;
   if (message?.type === 'meraj-video-open-download') { page('downloadCenter'); return; }
