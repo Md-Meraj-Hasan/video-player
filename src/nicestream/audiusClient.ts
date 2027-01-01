@@ -223,29 +223,33 @@ export async function searchAudiusArtists(
   const key = category.trim().toLowerCase();
   const queries = [...new Set([category, ...(CATEGORY_SEARCH_ALIASES[key] || [])])].filter(Boolean).slice(0, 6);
   const settled = await Promise.allSettled(queries.map(async (query) => {
-    const url = `${base}/v1/users/search?query=${encodeURIComponent(query)}&app_name=${APP_NAME}&limit=20`;
+    const url = base + '/v1/users/search?query=' + encodeURIComponent(query) + '&app_name=' + APP_NAME + '&limit=20';
     let response = await fetchWithTimeout(url, 9500, signal);
     if (!response.ok && base !== DEFAULT_AUDIUS_BASE) {
-      response = await fetchWithTimeout(
-        `${DEFAULT_AUDIUS_BASE}/v1/users/search?query=${encodeURIComponent(query)}&app_name=${APP_NAME}&limit=20`,
-        9500,
-        signal
-      );
+      response = await fetchWithTimeout(DEFAULT_AUDIUS_BASE + '/v1/users/search?query=' + encodeURIComponent(query) + '&app_name=' + APP_NAME + '&limit=20', 9500, signal);
     }
-    if (!response.ok) throw new Error(`Audius artists HTTP ${response.status}`);
-    return parseAudiusArtists(await response.json());
+    if (!response.ok) throw new Error('Audius artists HTTP ' + response.status);
+    return { query, artists: parseAudiusArtists(await response.json()) };
   }));
-  const unique = new Map<string, AudiusArtistProfile>();
+  const unique = new Map<string, { artist: AudiusArtistProfile; relevance: number }>();
   for (const result of settled) {
     if (result.status !== 'fulfilled') continue;
-    for (const artist of result.value) {
+    const queryTokens = result.value.query.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length > 2);
+    for (const artist of result.value.artists) {
+      const profileText = (artist.name + ' ' + artist.handle).toLowerCase();
+      const exact = profileText.includes(result.value.query.toLowerCase()) ? 100 : 0;
+      const tokenMatches = queryTokens.filter((token) => profileText.includes(token)).length;
+      const relevance = exact + tokenMatches * 12;
       const current = unique.get(artist.id);
-      if (!current || artist.followerCount > current.followerCount) unique.set(artist.id, artist);
+      if (!current || relevance > current.relevance || (relevance === current.relevance && artist.followerCount > current.artist.followerCount)) {
+        unique.set(artist.id, { artist, relevance });
+      }
     }
   }
   return [...unique.values()]
-    .sort((a, b) => b.followerCount - a.followerCount || a.name.localeCompare(b.name))
-    .slice(0, 30);
+    .sort((a, b) => b.relevance - a.relevance || b.artist.followerCount - a.artist.followerCount || a.artist.name.localeCompare(b.artist.name))
+    .slice(0, 30)
+    .map((item) => item.artist);
 }
 
 export async function fetchAudiusArtistTracks(
