@@ -281,6 +281,18 @@ export default function NiceStreamApp() {
       selectedTag === 'All' ? undefined : selectedTag;
 
     const effectiveQuery = searchQuery;
+    const relevanceQueries = [...new Set([
+      effectiveQuery,
+      debouncedQuery,
+      ...(metadataResult?.queries || []),
+      ...(metadataResult?.candidates || []).flatMap((candidate) => [
+        candidate.title,
+        candidate.artist,
+        ...(candidate.aliases || []),
+      ]),
+    ].map((value) => String(value || '').trim()).filter((value) => value.length >= 2))];
+    const matchesSearch = (track: Track) =>
+      !relevanceQueries.length || relevanceQueries.some((candidate) => isRelevantMusicTrack(track, candidate));
     // Category/artist selection must also drive ordering, even when the search box is empty.
     const rankingQuery = effectiveQuery || (selectedTag === 'All' ? '' : selectedTag);
     const onProgress = (msg: string) => {
@@ -293,7 +305,7 @@ export default function NiceStreamApp() {
       if (myReqId !== requestIdRef.current || controller.signal.aborted) return;
       const filteredFresh = freshRaw.filter((t) => {
         if (t.isMp3 === false || t.quality === 'flac') return false;
-        return isRelevantMusicTrack(t, effectiveQuery);
+        return matchesSearch(t);
       });
       if (filteredFresh.length === 0 && !replaceBase) return;
       setTracks((prev) => {
