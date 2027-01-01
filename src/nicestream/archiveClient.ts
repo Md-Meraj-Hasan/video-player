@@ -233,33 +233,53 @@ async function resolveDocWithWorker(
   hasUserQuery: boolean,
   signal?: AbortSignal
 ): Promise<Track[]> {
-  try {
-    if (signal?.aborted) return [];
-    const res = await fetchWithTimeout(
-      `${ARCHIVE_BASE}/metadata/${encodeURIComponent(doc.identifier)}`,
-      8500,
-      signal
-    );
-    if (!res.ok) return [];
-    const json = (await res.json()) as {
-      metadata?: Record<string, unknown>;
-      files?: Array<Record<string, unknown>>;
-    };
-    const meta = json.metadata || {};
-    const files = Array.isArray(json.files) ? json.files : [];
-    if (files.length === 0) return [];
-    return await matchArchiveFolderInWorker(
-      doc,
-      meta,
-      files,
-      effectiveQuery,
-      hasUserQuery,
-      signal
-    );
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') throw err;
-    return [];
+  // Keep a deadline around the complete metadata download + JSON parse + worker
+  // matching. fetchWithTimeout alone only covers response headers; a stalled
+  // response body could otherwise leave one of the folder workers waiting forever.
+  const maxAttempts = 2;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    const attemptController = new AbortController();
+    const timeout = window.setTimeout(() => attemptController.abort(), 15000);
+    const onExternalAbort = () => attemptController.abort();
+    signal?.addEventListener('abort', onExternalAbort, { once: true });
+    try {
+      const res = await fetchWithTimeout(
+        `${ARCHIVE_BASE}/metadata/${encodeURIComponent(doc.identifier)}`,
+        10000,
+        attemptController.signal
+      );
+      if (!res.ok) {
+        if ((res.status === 429 || res.status >= 500) && attempt < maxAttempts) {
+          continue;
+        }
+        return [];
+      }
+      const json = (await res.json()) as {
+        metadata?: Record<string, unknown>;
+        files?: Array<Record<string, unknown>>;
+      };
+      const meta = json.metadata || {};
+      const files = Array.isArray(json.files) ? json.files : [];
+      if (files.length === 0) return [];
+      return await matchArchiveFolderInWorker(
+        doc,
+        meta,
+        files,
+        effectiveQuery,
+        hasUserQuery,
+        attemptController.signal
+      );
+    } catch (err) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      // Retry a timed-out/network-failed folder once, then continue to the next.
+      if (attempt === maxAttempts) return [];
+    } finally {
+      window.clearTimeout(timeout);
+      signal?.removeEventListener('abort', onExternalAbort);
+    }
   }
+  return [];
 }
 
 async function runWithConcurrency<T>(
