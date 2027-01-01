@@ -2473,7 +2473,13 @@ export default function NiceStreamApp() {
                       const more = await fetchAudiusArtistTracks(requestedArtistId, undefined, nextOffset);
                       setAudiusArtistTracks((previous) => {
                         const seen = new Set(previous.map(artistCatalogueDuplicateKey));
-                        return [...previous, ...more.filter((track) => !seen.has(artistCatalogueDuplicateKey(track)) && (seen.add(artistCatalogueDuplicateKey(track)), true))];
+                        const additions = more.filter((track) => {
+                          const key = artistCatalogueDuplicateKey(track);
+                          if (seen.has(key)) return false;
+                          seen.add(key);
+                          return true;
+                        });
+                        return [...previous, ...additions];
                       });
                       setAudiusArtistNextOffset(nextOffset + 100);
                       setAudiusArtistHasMore(more.length === 100);
