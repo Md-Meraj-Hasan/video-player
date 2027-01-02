@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FolderOpen, Pause, Play, RefreshCw, Search, X } from 'lucide-react';
+import { FolderOpen, Pause, Play, RefreshCw, Search, Shuffle, X } from 'lucide-react';
 import { fetchArchiveFolderTracks } from './archiveClient';
 import { filterAndRankInWorker } from './searchWorkerPool';
 import {
@@ -15,6 +15,7 @@ interface ArchiveFolderModalProps {
   currentTrackId?: string;
   isPlaying: boolean;
   onPlayTrack: (track: Track, folderQueue: Track[]) => void;
+  onShuffleTracks: (folderQueue: Track[]) => void;
   onClose: () => void;
 }
 
@@ -24,6 +25,7 @@ export default function ArchiveFolderModal({
   currentTrackId,
   isPlaying,
   onPlayTrack,
+  onShuffleTracks,
   onClose,
 }: ArchiveFolderModalProps) {
   const [title, setTitle] = useState(identifier);
@@ -104,6 +106,18 @@ export default function ArchiveFolderModal({
               {artist} · {loading ? 'Loading all MP3 files...' : `${tracks.length} MP3 file(s)`}
             </p>
           </div>
+          {!loading && visibleTracks.length > 1 && (
+            <button
+              type="button"
+              onClick={() => onShuffleTracks(visibleTracks)}
+              aria-label="Shuffle songs in this folder"
+              title="Shuffle folder songs"
+              className="h-8 px-3 rounded-lg flex items-center gap-1.5 bg-[#ff4d5a]/15 text-[#ff4d5a] hover:bg-[#ff4d5a]/25 text-xs font-semibold"
+            >
+              <Shuffle className="h-4 w-4" />
+              <span>Shuffle</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
