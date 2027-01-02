@@ -163,6 +163,49 @@ function normalizeArtistSearchText(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+const SONG_SEARCH_QUERY_ALIASES: Record<string, string[]> = {
+  'vaada hai ye': [
+    'Vaada Hai Yeh',
+    'Wada Hai Ye',
+    'Vaada Hai Yeh Vaada',
+    'Vaada Hai Yeh Vaada Hai Yeh',
+    'Vaada Hai Yeh Udit Narayan Alka Yagnik Kumar Sanu',
+    'Vaada Hai Yeh Sonu Nigam',
+    'Vaada 2005 Vaada Hai Yeh',
+  ],
+  'vaada hai yeh': [
+    'Vaada Hai Ye',
+    'Wada Hai Ye',
+    'Vaada Hai Yeh Udit Narayan Alka Yagnik Kumar Sanu',
+    'Vaada 2005 Vaada Hai Yeh',
+  ],
+  'wada hai ye': [
+    'Vaada Hai Ye',
+    'Vaada Hai Yeh',
+    'Vaada Hai Yeh Udit Narayan Alka Yagnik Kumar Sanu',
+  ],
+  'tham ke baras': [
+    'Tham Ke Baras Male',
+    'Tham Ke Baras Female',
+    'Mere Mehboob Tham Ke Baras',
+    'Kumar Sanu Tham Ke Baras',
+    'Alka Yagnik Tham Ke Baras',
+    'Tham Ke Baras Raj Kumar Satish',
+  ],
+  'tham ke baras male': [
+    'Tham Ke Baras Kumar Sanu',
+    'Mere Mehboob Tham Ke Baras Male',
+  ],
+  'tham ke baras female': [
+    'Tham Ke Baras Alka Yagnik',
+    'Mere Mehboob Tham Ke Baras Female',
+  ],
+};
+
+function getKnownSongSearchAliases(query: string): string[] {
+  return SONG_SEARCH_QUERY_ALIASES[normalizeArtistSearchText(query)] || [];
+}
+
 function artistCatalogueDuplicateKey(track: Track): string {
   const url = track.streamUrl.trim().toLowerCase();
   const title = compactAlphaNum(cleanTrackTitle(track.title));
@@ -661,6 +704,7 @@ export default function NiceStreamApp() {
           startOffset: append ? audiusCursorRef.current.offset : 0,
           maxAutoPages: append ? 2 : searchQuery ? 4 : 1,
           additionalQueries: !append ? [
+            ...getKnownSongSearchAliases(searchQuery),
             ...(metadataResult?.queries || []),
             ...(metadataResult?.candidates || []).flatMap((candidate) => [
               candidate.title,
