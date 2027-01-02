@@ -15,7 +15,7 @@ interface ArchiveFolderModalProps {
   currentTrackId?: string;
   isPlaying: boolean;
   onPlayTrack: (track: Track, folderQueue: Track[]) => void;
-  onShuffleTracks: (folderQueue: Track[]) => void;
+  onShuffleTracks: (folderQueue: Track[], enabled: boolean) => void;
   onClose: () => void;
 }
 
@@ -34,6 +34,7 @@ export default function ArchiveFolderModal({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState('');
+  const [shuffleEnabled, setShuffleEnabled] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -109,13 +110,18 @@ export default function ArchiveFolderModal({
           {!loading && visibleTracks.length > 1 && (
             <button
               type="button"
-              onClick={() => onShuffleTracks(visibleTracks)}
-              aria-label="Shuffle songs in this folder"
-              title="Shuffle folder songs"
-              className="h-8 px-3 rounded-lg flex items-center gap-1.5 bg-[#ff4d5a]/15 text-[#ff4d5a] hover:bg-[#ff4d5a]/25 text-xs font-semibold"
+              onClick={() => {
+                const nextEnabled = !shuffleEnabled;
+                setShuffleEnabled(nextEnabled);
+                onShuffleTracks(visibleTracks, nextEnabled);
+              }}
+              aria-pressed={shuffleEnabled}
+              aria-label={shuffleEnabled ? 'Turn folder shuffle off' : 'Turn folder shuffle on'}
+              title={shuffleEnabled ? 'Turn shuffle off' : 'Turn shuffle on'}
+              className={`h-8 px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold ${shuffleEnabled ? 'bg-[#ff4d5a] text-white' : 'bg-[#ff4d5a]/15 text-[#ff4d5a] hover:bg-[#ff4d5a]/25'}`
             >
               <Shuffle className="h-4 w-4" />
-              <span>Shuffle</span>
+              <span>Shuffle {shuffleEnabled ? 'On' : 'Off'}</span>
             </button>
           )}
           <button
