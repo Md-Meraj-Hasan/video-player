@@ -2809,18 +2809,29 @@ export default function NiceStreamApp() {
           currentTrackId={currentTrack?.id}
           isPlaying={isPlaying}
           onPlayTrack={(track, folderQueue) => playTrack(track, folderQueue, 'default')}
-          onShuffleTracks={(folderQueue) => {
-            const shuffled = [...folderQueue];
-            for (let i = shuffled.length - 1; i > 0; i -= 1) {
-              const j = Math.floor(Math.random() * (i + 1));
-              [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+          onShuffleTracks={(folderQueue, enabled) => {
+            const nextQueue = [...folderQueue];
+            if (enabled) {
+              for (let i = nextQueue.length - 1; i > 0; i -= 1) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [nextQueue[i], nextQueue[j]] = [nextQueue[j], nextQueue[i]];
+              }
             }
-            if (shuffled.length > 0) {
-              setRadioMode('default');
+            if (nextQueue.length > 0) {
+              const activeIndex = currentTrack
+                ? nextQueue.findIndex((item) => trackIdentity(item) === trackIdentity(currentTrack))
+                : -1;
+              const startIndex = activeIndex >= 0 ? activeIndex : 0;
+              relatedAbortRef.current?.abort();
               evergreenRadioRef.current = false;
               relatedRadioRef.current = false;
-              playTrack(shuffled[0], shuffled, 'default');
-              showNotice(`Shuffle playing ${shuffled.length} songs from this folder.`);
+              setRadioMode('default');
+              setQueue(nextQueue);
+              setCurrentIndex(startIndex);
+              void loadAndPlayAt(nextQueue, startIndex);
+              showNotice(enabled
+                ? `Shuffle ON · ${nextQueue.length} songs in this folder.`
+                : `Shuffle OFF · Original folder order restored.`);
             }
           }}
           onClose={() => setOpenFolderId(null)}
