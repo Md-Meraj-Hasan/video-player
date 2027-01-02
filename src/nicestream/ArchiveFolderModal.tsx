@@ -118,7 +118,7 @@ export default function ArchiveFolderModal({
               aria-pressed={shuffleEnabled}
               aria-label={shuffleEnabled ? 'Turn folder shuffle off' : 'Turn folder shuffle on'}
               title={shuffleEnabled ? 'Turn shuffle off' : 'Turn shuffle on'}
-              className={`h-8 px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold ${shuffleEnabled ? 'bg-[#ff4d5a] text-white' : 'bg-[#ff4d5a]/15 text-[#ff4d5a] hover:bg-[#ff4d5a]/25'}`
+              className={`h-8 px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold ${shuffleEnabled ? 'bg-[#ff4d5a] text-white' : 'bg-[#ff4d5a]/15 text-[#ff4d5a] hover:bg-[#ff4d5a]/25'}`}
             >
               <Shuffle className="h-4 w-4" />
               <span>Shuffle {shuffleEnabled ? 'On' : 'Off'}</span>
