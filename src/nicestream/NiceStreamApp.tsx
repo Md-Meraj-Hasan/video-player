@@ -2809,6 +2809,20 @@ export default function NiceStreamApp() {
           currentTrackId={currentTrack?.id}
           isPlaying={isPlaying}
           onPlayTrack={(track, folderQueue) => playTrack(track, folderQueue, 'default')}
+          onShuffleTracks={(folderQueue) => {
+            const shuffled = [...folderQueue];
+            for (let i = shuffled.length - 1; i > 0; i -= 1) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            if (shuffled.length > 0) {
+              setRadioMode('default');
+              evergreenRadioRef.current = false;
+              relatedRadioRef.current = false;
+              playTrack(shuffled[0], shuffled, 'default');
+              showNotice(`Shuffle playing ${shuffled.length} songs from this folder.`);
+            }
+          }}
           onClose={() => setOpenFolderId(null)}
         />
       )}
